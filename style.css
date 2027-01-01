@@ -34,7 +34,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .principal { background: var(--soleil); border-color: var(--encre); font-size: 1.25rem; padding: .7rem 2rem; }
 .discret { background: none; border-color: transparent; text-decoration: underline; text-underline-offset: .2em; }
 .discret:hover:not(:disabled) { border-color: currentColor; }
-input:not([type=radio]) { width: 100%; min-height: 3rem; border: 3px solid var(--bord); border-radius: 1rem; background: var(--blanc); padding: .3rem .9rem; }
+input:not([type=radio], [type=checkbox]) { width: 100%; min-height: 3rem; border: 3px solid var(--bord); border-radius: 1rem; background: var(--blanc); padding: .3rem .9rem; }
 input::placeholder { color: #6c8496; opacity: 1; }
 label { display: grid; gap: .3rem; }
 
@@ -99,6 +99,26 @@ span.role { border-radius: 999px; font-weight: 800; text-align: center; padding-
 .bascule input:checked + span { background: var(--encre); border-color: var(--encre); color: #fff; font-weight: 800; }
 .bascule input:focus-visible + span { outline: 4px solid var(--encre); outline-offset: 3px; }
 .lancer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.5rem; padding: 1rem 0; margin-top: .25rem; background: var(--ciel); text-align: center; }
+
+/* Compteur facultatif et page des totaux */
+.coche { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .7rem; border-top: 3px solid var(--creux); padding-top: .9rem; cursor: pointer; }
+.coche input { width: 1.6rem; height: 1.6rem; accent-color: var(--encre); margin: 0; }
+.coche small { display: block; color: var(--doux); }
+.totaux { display: grid; gap: 1rem; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.totaux dt, .modes dt { font-weight: 800; font-size: 1.25rem; }
+.totaux dd { display: grid; gap: .2rem; }
+.totaux strong { font-size: 3rem; font-weight: 800; line-height: 1.1; }
+a { color: inherit; font-weight: 800; }
+
+/* Tutoriel */
+.tuto-lien { justify-self: center; }
+.tuto h1:focus { outline: none; }
+.tuto .principal { font-size: 1.1rem; }
+.trio { display: flex; gap: .8rem; justify-content: center; }
+.trio .animal { width: min(26vw, 8rem); }
+.conseils { display: grid; gap: .6rem; text-align: left; background: var(--blanc); border-radius: 1.4rem; padding: 1rem 1.2rem; max-width: 26rem; }
+.coussin { width: min(70vw, 17rem); aspect-ratio: 1.45; border-radius: 2.6rem; background: #c92f62; border: 8px solid #a32450; color: #fff; font-size: 1.3rem; }
+.modes { display: grid; gap: 1rem; width: 100%; text-align: left; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 
 /* Duel */
 :root { --e0: #6b3fb8; --e1: #b84a00; }

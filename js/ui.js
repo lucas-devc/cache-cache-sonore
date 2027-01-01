@@ -15,7 +15,7 @@ export function h(tag, attrs, ...enfants) {
 export function afficher(classe, ...enfants) {
   const app = document.getElementById('app');
   const actif = document.activeElement, cle = actif?.dataset?.cle;
-  const saisie = actif?.matches?.('input:not([type=radio])') ? [actif.value, actif.selectionStart] : null;
+  const saisie = actif?.matches?.('input:not([type=radio], [type=checkbox])') ? [actif.value, actif.selectionStart] : null;
   document.body.className = classe;
   const nuit = classe.includes('noir') ? '#000000' : classe.includes('nuit') ? '#10243c' : '#5cc8f2';
   document.querySelector('meta[name=theme-color]').content = nuit;

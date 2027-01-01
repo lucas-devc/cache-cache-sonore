@@ -2,6 +2,7 @@
 // Ne dessine rien : ecran.js (écran commun) ou tel.js (hôte qui joue) s'en charge.
 import * as J from './jeu.js';
 import { Lien, alea, numero } from './net.js';
+import { compteurActif, compterManche } from './compteur.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SAUVEGARDE = 'ccs.salon2';
@@ -17,6 +18,7 @@ export function salonSauvegarde() {
 // idJoueur : identifiant de l'hôte s'il joue, null pour un écran commun.
 export function creerHote({ idJoueur = null, reprise = null }) {
   const s = reprise ?? J.nouveauSalon(nouveauCode(), alea(), idJoueur);
+  let mancheVue = s.manche;
   let lien, dernierEnvoi = 0, sauve = 0, prevue = '', fini = false, surVue = () => {};
 
   const hote = {
@@ -54,6 +56,10 @@ export function creerHote({ idJoueur = null, reprise = null }) {
 
   function maj() {
     if (fini || !lien) return;
+    if (s.manche !== mancheVue) {
+      mancheVue = s.manche;
+      if (compteurActif()) { compterManche(!s.compte); s.compte = true; }
+    }
     const v = hote.vue();
     const c = JSON.stringify([{ ...v, reste: 0 }, s.code]);
     if (c !== prevue || Date.now() - dernierEnvoi > 2000) diffuser(v);

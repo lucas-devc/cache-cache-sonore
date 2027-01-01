@@ -2,6 +2,7 @@ import { h, afficher, animal } from './ui.js';
 import { salonSauvegarde } from './hote.js';
 import { lancerEcran } from './ecran.js';
 import { lancerTel } from './tel.js';
+import { lancerTuto, tutoVu } from './tuto.js';
 
 const propre = (t) => String(t).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 let occupe = false;
@@ -58,12 +59,16 @@ function accueil(message) {
   const ecran = h('p', { class: 'option-ecran' }, 'Tu as une télé ou un ordinateur ? ',
     h('button', { class: 'discret', type: 'button', onclick: () => { occupe = true; lancerEcran(retour); } }, 'En faire un écran commun'));
 
+  // Proposé, jamais imposé : bien visible la première fois, discret ensuite.
+  const tuto = h('button', { class: tutoVu() ? 'discret tuto-lien' : 'tuto-lien', type: 'button', onclick: () => { occupe = true; lancerTuto(() => accueil()); scrollTo(0, 0); } }, tutoVu() ? 'Comment jouer' : 'Première partie ? Voir comment jouer');
+
   afficher('accueil' + (code ? ' invite' : ''),
     h('header', { class: 'titre' },
       h('h1', null, 'Cache-cache sonore'),
       h('p', null, 'Cachez vos téléphones. Retrouvez-les à l’oreille.')),
     h('div', { class: 'scene', 'aria-hidden': 'true' },
       h('div', { class: 'tetes' }, ['hibou', 'chat', 'cochon', 'grenouille'].map((a) => animal(a))), h('div', { class: 'canape' }, h('i'), h('i'), h('i'))),
+    tuto,
     h('div', { class: 'portes' }, code ? [entrer, creer] : [creer, entrer]),
     ecran);
 }
