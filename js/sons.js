@@ -46,6 +46,17 @@ function voix(out, sr, t0, { dur, f0, amp, formants, souffle = 0, rugueux = 0, t
   }
 }
 
+// Sifflement presque pur, pour les petits animaux aux cris aigus.
+function siffle(out, sr, t0, { dur, f, amp, force = 1 }) {
+  const n = Math.floor(dur * sr), d = Math.floor(t0 * sr), fF = courbe(f), fA = courbe(amp);
+  let p = 0;
+  for (let i = 0; i < n && d + i < out.length; i++) {
+    const x = i / n;
+    p += (TAU * fF(x)) / sr;
+    out[d + i] += fA(x) * force * (Math.sin(p) + 0.25 * Math.sin(2 * p));
+  }
+}
+
 const fixe = (v) => [[0, v]];
 const cloche = [[0, 0], [0.08, 1], [0.7, 0.8], [1, 0]];
 const sec = [[0, 0], [0.06, 1], [0.35, 0.8], [1, 0]];
@@ -107,6 +118,94 @@ const CRIS = {
       formants: [{ f: fixe(560), q: 4, g: 1 }, { f: fixe(1150), q: 8, g: 0.35 }],
       souffle: 0.05, rugueux: 0.004, trem: dur > 0.5 ? 0.35 : 0, tremF: 7,
     });
+  }],
+  cheval: [2, (o, sr) => {
+    voix(o, sr, 0, {
+      dur: 1.45, f0: [[0, 700], [0.12, 1350], [0.4, 1100], [1, 420]], amp: [[0, 0], [0.08, 1], [0.6, 0.85], [1, 0]], trem: 0.65, tremF: 13,
+      formants: [{ f: [[0, 1000], [0.2, 1500], [1, 800]], q: 3, g: 1 }, { f: fixe(2600), q: 5, g: 0.8 }], souffle: 0.12, rugueux: 0.03,
+    });
+    voix(o, sr, 1.55, { dur: 0.4, f0: fixe(38), amp: cloche, force: 0.8, formants: [{ f: fixe(900), q: 2, g: 1 }, { f: fixe(2200), q: 3, g: 0.6 }], souffle: 0.7, rugueux: 0.1 });
+  }],
+  ane: [2.1, (o, sr) => {
+    for (const t of [0, 1.02]) {
+      voix(o, sr, t, { dur: 0.42, f0: [[0, 520], [0.5, 780], [1, 720]], amp: cloche, force: 0.9, formants: [{ f: fixe(900), q: 4, g: 0.7 }, { f: fixe(2300), q: 6, g: 1 }], souffle: 0.35, rugueux: 0.06 });
+      voix(o, sr, t + 0.44, { dur: 0.5, f0: [[0, 290], [0.3, 250], [1, 190]], amp: sec, force: 1.1, formants: [{ f: fixe(850), q: 4, g: 1 }, { f: fixe(1400), q: 5, g: 1 }, { f: fixe(2700), q: 6, g: 0.4 }], souffle: 0.12, rugueux: 0.07 });
+    }
+  }],
+  coq: [2.1, (o, sr) => {
+    const F = (a, b) => [{ f: [[0, a], [1, a * 0.9]], q: 4, g: 1 }, { f: fixe(b), q: 6, g: 0.9 }];
+    for (const [t, dur, f0, f] of [
+      [0, 0.17, [[0, 560], [1, 640]], F(900, 1700)], [0.22, 0.17, [[0, 640], [1, 720]], F(950, 1900)],
+      [0.44, 0.38, [[0, 820], [0.4, 1080], [1, 1000]], F(1100, 2700)], [0.84, 1.15, [[0, 1000], [0.2, 960], [0.6, 820], [1, 430]], F(950, 2000)],
+    ]) voix(o, sr, t, { dur, f0, amp: cloche, formants: f, souffle: 0.1, rugueux: 0.03 });
+  }],
+  poussin: [1.5, (o, sr) => {
+    for (const [t, k] of [[0, 1], [0.2, 1.05], [0.62, 0.97], [0.82, 1.04], [1.02, 1], [1.3, 1.07]])
+      siffle(o, sr, t, { dur: 0.12, f: [[0, 3100 * k], [0.2, 4100 * k], [1, 2700 * k]], amp: sec });
+  }],
+  corbeau: [1.9, (o, sr) => {
+    for (const t of [0, 0.56, 1.24]) voix(o, sr, t, {
+      dur: 0.42, f0: [[0, 380], [0.25, 470], [1, 330]], amp: [[0, 0], [0.08, 1], [0.7, 0.8], [1, 0]], trem: 0.5, tremF: 46,
+      formants: [{ f: [[0, 1000], [0.3, 1500], [1, 1100]], q: 4, g: 1 }, { f: fixe(2300), q: 5, g: 0.8 }], souffle: 0.35, rugueux: 0.14,
+    });
+  }],
+  souris: [1.3, (o, sr) => {
+    for (const [t, k] of [[0, 1], [0.16, 1.1], [0.55, 0.95], [0.71, 1.12], [0.87, 1.05], [1.15, 1]])
+      siffle(o, sr, t, { dur: 0.08, f: [[0, 4300 * k], [0.5, 5600 * k], [1, 4600 * k]], amp: cloche });
+  }],
+  singe: [2, (o, sr) => {
+    for (const [t, f0, f1, f2] of [[0, 360, 450, 900], [0.27, 410, 480, 950], [0.54, 470, 520, 1000], [0.86, 760, 950, 1600], [1.1, 880, 1050, 1800], [1.34, 940, 1100, 1850], [1.6, 820, 1000, 1700]]) voix(o, sr, t, {
+      dur: 0.2, f0: [[0, f0 * 0.85], [0.5, f0 * 1.15], [1, f0 * 0.9]], amp: cloche,
+      formants: [{ f: fixe(f1), q: 4, g: 1 }, { f: fixe(f2), q: 5, g: 0.9 }], souffle: 0.15, rugueux: 0.04,
+    });
+  }],
+  lion: [2.3, (o, sr) => voix(o, sr, 0, {
+    dur: 2.2, f0: [[0, 75], [0.3, 135], [0.6, 115], [1, 55]], amp: [[0, 0], [0.2, 0.8], [0.4, 1], [0.7, 0.7], [1, 0]], trem: 0.4, tremF: 24,
+    formants: [{ f: [[0, 450], [0.35, 950], [1, 480]], q: 3, g: 1 }, { f: [[0, 1100], [0.35, 1600], [1, 1000]], q: 4, g: 1 }, { f: fixe(2700), q: 4, g: 0.5 }],
+    souffle: 0.4, rugueux: 0.12,
+  })],
+  elephant: [1.9, (o, sr) => voix(o, sr, 0, {
+    dur: 1.75, f0: [[0, 300], [0.12, 610], [0.55, 720], [0.8, 640], [1, 340]], amp: [[0, 0], [0.08, 0.8], [0.5, 1], [0.85, 0.8], [1, 0]], trem: 0.25, tremF: 31,
+    formants: [{ f: [[0, 900], [0.3, 1500], [1, 1100]], q: 3, g: 1 }, { f: fixe(2600), q: 4, g: 1 }, { f: fixe(3900), q: 4, g: 0.6 }],
+    souffle: 0.16, rugueux: 0.06,
+  })],
+  loup: [2.7, (o, sr) => voix(o, sr, 0, {
+    dur: 2.6, f0: [[0, 300], [0.2, 610], [0.3, 590], [0.7, 600], [1, 340]], amp: [[0, 0], [0.15, 0.8], [0.5, 1], [0.8, 0.7], [1, 0]], trem: 0.12, tremF: 5,
+    formants: [{ f: [[0, 450], [0.25, 680], [1, 480]], q: 4, g: 1 }, { f: fixe(1250), q: 6, g: 0.7 }], souffle: 0.04, rugueux: 0.006,
+  })],
+  serpent: [2, (o, sr) => {
+    voix(o, sr, 0, { dur: 0.95, f0: fixe(100), amp: cloche, formants: [{ f: fixe(5200), q: 2, g: 1 }, { f: fixe(7600), q: 3, g: 0.8 }], souffle: 1 });
+    voix(o, sr, 1, { dur: 0.95, f0: fixe(100), amp: cloche, trem: 0.95, tremF: 27, formants: [{ f: fixe(4300), q: 3, g: 1.1 }, { f: fixe(6500), q: 3, g: 0.7 }], souffle: 1 });
+  }],
+  abeille: [2, (o, sr) => {
+    // Trois passages en rase-mottes
+    for (const [t, dur, k] of [[0, 0.75, 1], [0.7, 0.45, 1.2], [1.15, 0.8, 1.08]]) voix(o, sr, t, {
+      dur, f0: [[0, 225 * k], [0.45, 290 * k], [1, 205 * k]], amp: [[0, 0], [0.45, 1], [1, 0]], trem: 0.25, tremF: 19,
+      formants: [{ f: [[0, 2700], [0.45, 3700], [1, 2600]], q: 4, g: 1.2 }, { f: fixe(5200), q: 3, g: 0.9 }], rugueux: 0.03,
+    });
+  }],
+  grillon: [2, (o, sr) => {
+    for (const t of [0, 0.5, 1, 1.5]) for (let i = 0; i < 5; i++) siffle(o, sr, t + i * 0.055, { dur: 0.038, f: fixe(4400 + i * 25), amp: cloche, force: 0.6 + i * 0.1 });
+  }],
+  phoque: [1.9, (o, sr) => {
+    for (const t of [0, 0.4, 0.8, 1.35]) voix(o, sr, t, {
+      dur: 0.3, f0: [[0, 210], [0.35, 330], [1, 190]], amp: sec,
+      formants: [{ f: [[0, 450], [0.4, 800], [1, 600]], q: 4, g: 1 }, { f: [[0, 900], [0.6, 1250], [1, 1900]], q: 5, g: 1 }, { f: fixe(2600), q: 5, g: 0.4 }],
+      souffle: 0.18, rugueux: 0.1,
+    });
+  }],
+  dauphin: [2, (o, sr) => {
+    siffle(o, sr, 0, { dur: 0.55, f: [[0, 2600], [0.5, 5800], [1, 3600]], amp: cloche, force: 0.8 });
+    voix(o, sr, 0.62, { dur: 0.6, f0: [[0, 28], [1, 120]], amp: cloche, force: 2.2, formants: [{ f: fixe(3200), q: 3, g: 1 }, { f: fixe(5200), q: 3, g: 1 }] });
+    siffle(o, sr, 1.3, { dur: 0.3, f: [[0, 3000], [1, 6200]], amp: cloche, force: 0.8 });
+    siffle(o, sr, 1.64, { dur: 0.3, f: [[0, 3200], [1, 6600]], amp: cloche, force: 0.8 });
+  }],
+  dinosaure: [2.4, (o, sr) => {
+    voix(o, sr, 0, {
+      dur: 1.7, f0: [[0, 170], [0.2, 520], [0.5, 430], [1, 130]], amp: [[0, 0], [0.12, 1], [0.6, 0.9], [1, 0]], trem: 0.5, tremF: 37,
+      formants: [{ f: [[0, 600], [0.25, 1500], [1, 700]], q: 3, g: 1 }, { f: fixe(2500), q: 4, g: 0.9 }, { f: fixe(3700), q: 4, g: 0.5 }], souffle: 0.28, rugueux: 0.12,
+    });
+    voix(o, sr, 1.5, { dur: 0.85, f0: [[0, 60], [1, 38]], amp: cloche, force: 0.9, formants: [{ f: fixe(600), q: 3, g: 1 }, { f: fixe(1300), q: 4, g: 0.8 }], souffle: 0.3, rugueux: 0.12 });
   }],
 };
 

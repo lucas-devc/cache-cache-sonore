@@ -2,10 +2,10 @@
 import * as J from './jeu.js';
 import { Lien, alea } from './net.js';
 import { activerSon, jouer } from './sons.js';
-import { h, afficher, animal, chrono, dureeTexte, liste, LE, resterAllume } from './ui.js';
+import { h, afficher, animal, chrono, dureeTexte, liste, LE, ordinal, points, resterAllume } from './ui.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const SAUVEGARDE = 'ccs.ecran';
+const SAUVEGARDE = 'ccs.ecran2';
 const nouveauCode = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTRES[x % 24]).join('');
 /* global qrcode */
 
@@ -18,7 +18,7 @@ export function salonSauvegarde() {
 
 export function lancerEcran(quitter, reprise) {
   const s = reprise ?? J.nouveauSalon(nouveauCode(), alea());
-  let lien, clef = '', dernierEnvoi = 0, dernierTic = null, phaseVue = s.phase, relie = false, fini = false;
+  let lien, clef = '', dernierEnvoi = 0, dernierTic = null, phaseVue = s.phase, relie = false, fini = false, aide = false;
   const cris = new Map();
 
   const ouvrir = () => {
@@ -124,10 +124,10 @@ export function lancerEcran(quitter, reprise) {
           h('h2', null, n ? `${n} joueur${n > 1 ? 's' : ''}` : 'En attente des joueurs'),
           n ? h('ul', { class: 'liste-joueurs' }, v.joueurs.map((j) => h('li', { class: j.ok ? '' : 'absent' },
             animal(j.animal),
-            h('span', { class: 'qui' }, h('b', null, j.nom), h('small', null, etatJoueur(j)), j.score > 0 && h('small', { class: 'pts' }, `${j.score} pt${j.score > 1 ? 's' : ''}`)),
+            h('span', { class: 'qui' }, h('b', null, j.nom), h('small', null, etatJoueur(j)), j.score > 0 && h('small', null, points(j.score))),
             h('button', { type: 'button', class: 'role ' + j.role, 'data-cle': 'r' + j.id, 'aria-label': `${j.nom} ${j.role === 'c' ? 'cache' : 'cherche'}, changer de camp`, onclick: agir(() => J.basculerRole(s, j.id)) }, j.role === 'c' ? 'Cache' : 'Cherche'),
             h('button', { type: 'button', class: 'croix', 'aria-label': `Retirer ${j.nom}`, onclick: agir(() => J.retirer(s, j.id)) }, '×'))))
-            : h('p', { class: 'vide' }, 'Chaque téléphone qui arrive reçoit son animal.'),
+            : h('p', { class: 'vide' }, 'Chaque téléphone qui arrive choisit son animal.'),
           n < J.MAX_JOUEURS && h('form', { class: 'ajout', onsubmit: (e) => {
             e.preventDefault();
             const nom = e.target.nom.value.trim();
@@ -144,7 +144,11 @@ export function lancerEcran(quitter, reprise) {
               h('input', { type: 'radio', name: 'telephones', 'data-cle': 't' + val, checked: s.cfg.telephones === val, onchange: agir(() => J.regler(s, 'telephones', val)) }), h('span', null, t)))),
           pasChoix('duree', 'Temps de recherche', dureeTexte),
           pasChoix('cachette', 'Temps pour cacher', dureeTexte),
-          pasChoix('intervalle', 'Un cri toutes les', dureeTexte)),
+          pasChoix('intervalle', 'Un cri toutes les', dureeTexte),
+          h('details', { open: aide, ontoggle: (e) => { aide = e.target.open; } }, h('summary', null, 'Comment on marque des points'),
+            h('p', null, 'Plus un téléphone est trouvé tard, plus il vaut cher : 10 points pour le premier, 20 pour le deuxième, 30 pour le troisième…'),
+            h('p', null, 'Celui qui le trouve gagne ces points. Le cacheur les gagne aussi, avec jusqu’à 10 points de plus selon le temps tenu.'),
+            h('p', null, 'Un téléphone introuvable rapporte le maximum au cacheur. S’il y a plusieurs cacheurs, chacun garde les points de son téléphone et ils se partagent ceux des chercheurs.'))),
       ),
       h('footer', { class: 'lancer' },
         h('p', { role: 'status' }, bloque ?? `${noms(v, 'c')} ${c > 1 ? 'cachent' : 'cache'}, ${noms(v, 's')} ${n - c > 1 ? 'cherchent' : 'cherche'}.`),
@@ -174,13 +178,14 @@ export function lancerEcran(quitter, reprise) {
       h('ul', { class: 'rangee' }, v.joueurs.filter((j) => j.cache).map((j) => {
         const perdu = !j.trouve && (!j.ok || !j.vis || !j.son);
         return h('li', { id: 'a-' + j.id, class: 'carte ' + (j.trouve ? 'trouve' : 'cherche') }, animal(j.animal), h('b', null, j.nom),
-          h('small', null, j.trouve ? (j.par ? `Trouvé par ${nomDe(v, j.par)}` : 'Trouvé !') : perdu ? (j.ok ? 'Peut-être muet' : 'Ne répond plus') : 'Caché'),
+          h('small', null, j.trouve ? trouvaille(v, j) : perdu ? (j.ok ? 'Peut-être muet' : 'Ne répond plus') : 'Caché'),
           perdu && h('button', { type: 'button', onclick: agir(() => J.marquerTrouve(s, j.id, Date.now())) }, 'On l’a trouvé'));
       })),
       h('p', { class: 'consigne' }, 'Écoutez bien. En trouvant un téléphone, touchez-le puis gardez le doigt sur le bouton.'),
       h('button', { class: 'discret', type: 'button', onclick: agir(() => J.retourSalon(s)) }, 'Arrêter la manche'));
   }
   const nomDe = (v, id) => v.joueurs.find((j) => j.id === id)?.nom ?? '?';
+  const trouvaille = (v, j) => `${ordinal(j.place)}${j.par ? `, par ${nomDe(v, j.par)}` : ' trouvé'}`;
 
   function fin(v) {
     const rates = v.joueurs.filter((j) => j.cache && !j.trouve);
@@ -188,12 +193,12 @@ export function lancerEcran(quitter, reprise) {
     afficher('salon centre',
       h('h1', null, rates.length ? 'Temps écoulé !' : 'Tout est retrouvé !'),
       h('p', { class: 'consigne' }, rates.length
-        ? `${noms(v, 'c')} ${J.nbCacheurs(s) > 1 ? 'gagnent' : 'gagne'} : ${liste(rates.map((j) => LE[j.animal]))} ${rates.length > 1 ? 'sont restés introuvables. Ils crient' : 'est resté introuvable et crie'} en boucle jusqu’à ce qu’on ${rates.length > 1 ? 'les' : 'le'} touche.`
+        ? `${noms(v, 'c')} ${J.nbCacheurs(s) > 1 ? 'gagnent' : 'gagne'} : personne n’a trouvé ${liste(rates.map((j) => LE[j.animal]))}. ${rates.length > 1 ? 'Ces téléphones crient' : 'Ce téléphone crie'} en boucle jusqu’à ce qu’on ${rates.length > 1 ? 'les' : 'le'} touche.`
         : `En ${chrono(v.temps)}. ${J.nbCacheurs(s) > 1 ? 'Les cacheurs ont' : noms(v, 'c') + ' a'} perdu.`),
-      h('ul', { class: 'rangee' }, v.joueurs.filter((j) => j.cache).map((j) => h('li', { class: 'carte ' + (j.trouve ? 'trouve' : 'cherche') },
-        animal(j.animal), h('b', null, j.nom), h('small', null, j.trouve ? (j.par ? `Trouvé par ${nomDe(v, j.par)}` : 'Trouvé') : 'Introuvable')))),
+      h('ul', { class: 'rangee' }, v.joueurs.filter((j) => j.cache).sort((a, b) => (a.place || 99) - (b.place || 99)).map((j) => h('li', { class: 'carte ' + (j.trouve ? 'trouve' : 'cherche') },
+        animal(j.animal), h('b', null, j.nom), h('small', null, j.trouve ? trouvaille(v, j) : 'Introuvable'), h('strong', { class: 'valeur' }, `${j.valeur} pts`)))),
       h('section', { class: 'tuile scores' }, h('h2', null, 'Points'),
-        h('ol', null, classement.map((j) => h('li', null, h('span', null, j.nom), h('b', null, String(j.score)))))),
+        h('ol', null, classement.map((j) => h('li', null, h('span', null, j.nom), h('small', null, `+${j.gain}`), h('b', null, String(j.score)))))),
       h('button', { class: 'principal', type: 'button', 'data-cle': 'go', onclick: agir(() => J.retourSalon(s)) }, 'Manche suivante'));
   }
 

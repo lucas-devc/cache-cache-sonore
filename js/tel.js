@@ -1,9 +1,9 @@
 // Le téléphone d'un joueur : c'est lui qu'on cache. Une fois la manche lancée il se débrouille seul,
 // donc une coupure de réseau au fond d'un placard ne l'empêche pas de crier.
-import { numeroCri } from './jeu.js';
+import { numeroCri, ANIMAUX } from './jeu.js';
 import { Lien, alea } from './net.js';
 import { activerSon, jouer, sonActif } from './sons.js';
-import { h, afficher, animal, chrono, liste, LE, resterAllume, veilleGeree, boutonMaintenu } from './ui.js';
+import { h, afficher, animal, chrono, liste, LE, nomAnimal, ordinal, points, resterAllume, veilleGeree, boutonMaintenu } from './ui.js';
 
 export function lancerTel(code, nom, quitter) {
   let id = sessionStorage.getItem('ccs.id');
@@ -12,7 +12,9 @@ export function lancerTel(code, nom, quitter) {
 
   const debutConnexion = Date.now();
   let etat = null, recuLe = 0, dernierN = 0, hid = null, relie = false, clef = '', fini = false;
-  let trouve = null;           // { m: manche, par: id du chercheur } une fois retrouvé
+  let trouve = null;           // { m: manche, a: ms écoulées, par: id du chercheur } une fois retrouvé
+  let voulu = null;            // { a: animal demandé, jusque } en attendant la réponse de l'écran
+  let choixOuvert = false;
   let calme = 0;               // manche dont le cri final a été arrêté
   let manche = 0, dernierCri = -1, phaseVue = '', dernierEnvoi = 0, reveil = 0, presente = false;
 
@@ -31,8 +33,10 @@ export function lancerTel(code, nom, quitter) {
   const moi = () => etat?.joueurs.find((j) => j.id === id);
   const envoyer = () => {
     dernierEnvoi = Date.now();
-    lien.envoyer({ id, nom, vis: document.visibilityState === 'visible', son: sonActif(), trouve });
+    lien.envoyer({ id, nom, vis: document.visibilityState === 'visible', son: sonActif(), trouve, animal: voulu?.a });
   };
+  const demander = (a) => { voulu = { a, jusque: Date.now() + 6000 }; };
+  try { const a = localStorage.getItem('ccs.animal'); if (ANIMAUX.includes(a)) demander(a); } catch { /* stockage bloqué */ }
 
   // Où en est la partie, même si le dernier message de l'écran date un peu.
   function situation() {
@@ -50,7 +54,9 @@ export function lancerTel(code, nom, quitter) {
     if (fini) return;
     if (Date.now() - dernierEnvoi > 2500) envoyer();
     const j = moi();
-    if (!j) return attente();
+    if (!j) { if (voulu) voulu.jusque = Date.now() + 6000; return attente(); }
+    // Accordé, ou déjà pris par quelqu'un d'autre : dans les deux cas on arrête de demander.
+    if (voulu && (voulu.a === j.animal || Date.now() > voulu.jusque || etat.phase !== 'salon' || etat.joueurs.some((x) => x.animal === voulu.a))) voulu = null;
     if (!presente) { presente = true; jouer(j.animal); envoyer(); }
     const s = situation();
     if (etat.manche !== manche) { manche = etat.manche; dernierCri = -1; if (trouve?.m !== manche) trouve = null; }
@@ -61,6 +67,7 @@ export function lancerTel(code, nom, quitter) {
       if (s.phase === 'fin') dernierCri = -1;
       phaseVue = s.phase;
       reveil = 0;
+      choixOuvert = false;
       scrollTo(0, 0);
     }
     if (j.cache && !estTrouve) {
@@ -88,14 +95,14 @@ export function lancerTel(code, nom, quitter) {
   function marquer(par = null) {
     if (!trouve) jouer('trouve');
     const chercheurs = etat.joueurs.filter((j) => j.role === 's');
-    trouve = { m: manche, par: par ?? (chercheurs.length === 1 ? chercheurs[0].id : null) };
+    trouve = { m: manche, a: trouve?.a ?? situation().ecoule, par: par ?? (chercheurs.length === 1 ? chercheurs[0].id : null) };
     envoyer();
     boucle();
   }
 
   function dessiner(j, s, estTrouve) {
     const reveille = Date.now() < reveil;
-    const c = JSON.stringify([s.phase, etat.joueurs, etat.cfg, manche, trouve, estTrouve, reveille, calme, sonActif()]);
+    const c = JSON.stringify([s.phase, etat.joueurs, etat.cfg, manche, trouve, estTrouve, reveille, calme, sonActif(), voulu?.a, choixOuvert]);
     if (c !== clef) { clef = c; page(j, s, estTrouve, reveille); }
     const t = document.getElementById('chrono');
     if (t) t.textContent = chrono(s.reste);
@@ -105,13 +112,16 @@ export function lancerTel(code, nom, quitter) {
     const nomsDe = (role) => liste(etat.joueurs.filter((x) => x.role === role).map((x) => x.nom));
     const cacheur = j.role === 'c';
 
+    if (s.phase === 'salon' && choixOuvert) return choixAnimal(j);
     if (s.phase === 'salon') {
       return afficher('salon centre',
         h('p', { class: 'note' }, `Salon ${code}`),
         animal(j.animal, 'grand'),
         h('h1', null, j.nom),
         h('p', { class: 'camp ' + j.role }, cacheur ? 'Tu vas cacher' : 'Tu vas chercher'),
-        h('button', { class: 'principal', type: 'button', 'data-cle': 'test', onclick: () => { activerSon(true); jouer(j.animal); envoyer(); } }, 'Écouter mon cri'),
+        h('div', { class: 'duo' },
+          h('button', { class: 'principal', type: 'button', 'data-cle': 'choix', onclick: () => { choixOuvert = true; boucle(); scrollTo(0, 0); } }, 'Changer d’animal'),
+          h('button', { type: 'button', 'data-cle': 'test', onclick: () => { activerSon(true); jouer(j.animal); envoyer(); } }, 'Écouter mon cri')),
         h('ul', { class: 'verifs' },
           h('li', null, 'Monte le volume à fond.'),
           h('li', null, 'Coupe le Bluetooth si une enceinte ou un casque est relié.'),
@@ -164,10 +174,32 @@ export function lancerTel(code, nom, quitter) {
         h('button', { class: 'principal', type: 'button', onclick: arreter }, 'Arrêter de crier'));
     }
     const rates = etat.joueurs.filter((x) => x.cache && !x.trouve).length;
+    const rang = 1 + etat.joueurs.filter((x) => x.score > j.score).length;
     return afficher('salon centre', animal(j.animal, 'grand'),
       h('h1', null, (rates > 0) === cacheur ? 'Gagné !' : 'Perdu !'),
-      trouveur && h('p', { class: 'consigne' }, `Téléphone trouvé par ${trouveur.nom}.`),
-      h('p', { class: 'consigne' }, `${j.score} point${j.score > 1 ? 's' : ''} au total. La suite se passe sur l’écran du salon.`));
+      h('p', { class: 'gain' }, `+${points(j.gain)}`),
+      trouveur && h('p', { class: 'consigne' }, `Téléphone trouvé par ${trouveur.nom}, en ${ordinal(j.place ?? 1)}.`),
+      h('p', { class: 'consigne' }, `${ordinal(rang)} avec ${points(j.score)} au total. La suite se passe sur l’écran du salon.`));
+  }
+
+  function choixAnimal(j) {
+    const choisir = (a) => () => {
+      activerSon(true);
+      jouer(a);
+      if (a !== j.animal) demander(a);
+      try { localStorage.setItem('ccs.animal', a); } catch { /* stockage bloqué */ }
+      envoyer();
+      boucle();
+    };
+    const mien = voulu?.a ?? j.animal;
+    afficher('salon centre', h('h1', null, 'Choisis ton animal'),
+      h('p', { class: 'consigne' }, 'Touche un animal pour le prendre et entendre son cri.'),
+      h('ul', { class: 'zoo' }, ANIMAUX.map((a) => {
+        const autre = etat.joueurs.find((x) => x.animal === a && x.id !== id);
+        return h('li', null, h('button', { type: 'button', 'data-cle': 'a' + a, disabled: !!autre, 'aria-pressed': String(a === mien), onclick: choisir(a) },
+          animal(a), h('span', null, autre ? `Pris par ${autre.nom}` : nomAnimal(a))));
+      })),
+      h('div', { class: 'lancer' }, h('button', { class: 'principal', type: 'button', 'data-cle': 'ok', onclick: () => { choixOuvert = false; boucle(); scrollTo(0, 0); } }, `Garder ${LE[mien]}`)));
   }
 
   function partir(message) {

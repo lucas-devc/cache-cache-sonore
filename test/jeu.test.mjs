@@ -43,9 +43,11 @@ test('une manche complète : cacher, chercher, tout trouver', () => {
   for (const [i, id] of ['a', 'b', 'c'].entries()) J.recevoir(s, { id, n: 100 + i, trouve: { m: 1, par: 'b' } }, T + 20000 + i);
   assert.equal(s.phase, 'fin');
   const v = J.vue(s, T + 21000);
-  assert.deepEqual(v.joueurs.map((j) => j.score), [0, 3, 0]);
+  assert.deepEqual(v.joueurs.map((j) => j.place), [1, 2, 3]);
+  // b a trouvé les trois : 10 + 20 + 30. a, seul cacheur, prend la valeur des trois, plus le temps tenu (1 x 3).
+  assert.deepEqual(v.joueurs.map((j) => j.score), [60, 60, 0]);
   J.retourSalon(s);
-  assert.deepEqual(s.joueurs.map((j) => j.score), [0, 3, 0]);
+  assert.deepEqual(s.joueurs.map((j) => j.score), [60, 60, 0]);
   assert.notEqual(s.joueurs[0].role, 'c', 'le cacheur change à la manche suivante');
 });
 
@@ -57,9 +59,9 @@ test('temps écoulé : les cacheurs marquent ; une trouvaille transmise en retar
   J.avancer(s, T + 60000);
   J.avancer(s, T + 60000 + 180000);
   assert.equal(s.phase, 'fin');
-  assert.equal(J.vue(s, 0).joueurs[0].score, 1);
-  J.recevoir(s, { id: 'a', n: 50, trouve: { m: 1, par: 'c' } }, T + 241000);
-  assert.deepEqual(J.vue(s, 0).joueurs.map((j) => j.score), [0, 0, 1]);
+  assert.equal(J.vue(s, 0).joueurs[0].score, 30);
+  J.recevoir(s, { id: 'a', n: 50, trouve: { m: 1, a: 90000, par: 'c' } }, T + 241000);
+  assert.deepEqual(J.vue(s, 0).joueurs.map((j) => j.score), [15, 0, 10]);
 });
 
 test('messages en double, périmés ou d’une autre manche ignorés', () => {
@@ -93,11 +95,75 @@ test('un joueur sans téléphone ne peut pas cacher quand seuls les cacheurs cac
   assert.equal(roles(s), 'cs');
 });
 
+test('le dernier trouvé rapporte plus que le premier, l’introuvable encore plus', () => {
+  const s = salon('a', 'b', 'c', 'd', 'e');
+  J.regler(s, 'telephones', 'cacheurs');
+  J.reglerCacheurs(s, 4);
+  J.lancer(s, T);
+  J.avancer(s, T + 60000);
+  const t0 = T + 60000;
+  // Le téléphone de c est trouvé avant celui de b, mais son message arrive après (réseau coupé).
+  J.recevoir(s, { id: 'a', n: 50, trouve: { m: 1, a: 10000, par: 'e' } }, t0 + 10000);
+  J.recevoir(s, { id: 'b', n: 51, trouve: { m: 1, a: 120000, par: 'e' } }, t0 + 120000);
+  J.recevoir(s, { id: 'c', n: 52, trouve: { m: 1, a: 60000, par: 'e' } }, t0 + 130000);
+  J.avancer(s, t0 + 180000);
+  const v = J.vue(s, 0).joueurs;
+  assert.deepEqual(v.map((j) => j.place), [1, 3, 2, 0, null]);
+  assert.deepEqual(v.map((j) => j.gain), [10, 36, 23, 60, 60]);
+  J.retourSalon(s);
+  assert.deepEqual(J.vue(s, 0).joueurs.map((j) => [j.score, j.gain]), [[10, 0], [36, 0], [23, 0], [60, 0], [60, 0]]);
+});
+
+test('plusieurs cacheurs se partagent les téléphones des chercheurs', () => {
+  const s = salon('a', 'b', 'c');
+  J.reglerCacheurs(s, 2);
+  J.lancer(s, T);
+  J.avancer(s, T + 60000);
+  ['a', 'b', 'c'].forEach((id, i) => J.recevoir(s, { id, n: 50 + i, trouve: { m: 1, a: i, par: 'c' } }, T + 61000));
+  assert.deepEqual(J.vue(s, 0).joueurs.map((j) => j.gain), [25, 35, 60]);
+});
+
+test('choisir son animal : accordé s’il est libre, refusé sinon ou en pleine manche', () => {
+  const s = J.nouveauSalon('ABCD', 'h');
+  J.recevoir(s, { id: 'a', nom: 'a', n: 1, animal: 'lion' }, T);
+  J.recevoir(s, { id: 'b', nom: 'b', n: 1, animal: 'lion' }, T);
+  const [a, b] = s.joueurs;
+  assert.equal(a.animal, 'lion');
+  assert.notEqual(b.animal, 'lion');
+  J.recevoir(s, { id: 'b', n: 2, animal: 'dauphin' }, T);
+  assert.equal(b.animal, 'dauphin');
+  J.recevoir(s, { id: 'b', n: 3, animal: '<img>' }, T);
+  assert.equal(b.animal, 'dauphin');
+  J.lancer(s, T);
+  J.recevoir(s, { id: 'b', n: 4, animal: 'loup' }, T);
+  assert.equal(b.animal, 'dauphin');
+});
+
 test('les cris sont espacés et décalés', () => {
   assert.equal(J.numeroCri(0, 0, 2, 10), 0);
   assert.equal(J.numeroCri(4999, 1, 2, 10), -1);
   assert.equal(J.numeroCri(5000, 1, 2, 10), 0);
   assert.equal(J.numeroCri(25000, 1, 2, 10), 2);
+});
+
+test('les cris sont tous différents', () => {
+  // Empreinte : énergie par bande de fréquences et par tranche de temps.
+  const sr = 16000, empreinte = (a) => {
+    const o = synthese(a, sr), v = [];
+    for (let k = 0; k < 8; k++) for (const f of [250, 500, 800, 1200, 1800, 2600, 3600, 5000, 7000]) {
+      const w = (2 * Math.PI * f) / sr, r = 0.97;
+      let y1 = 0, y2 = 0, e = 0;
+      for (let i = k * 4000; i < (k + 1) * 4000; i++) { const y = (o[i] ?? 0) + 2 * r * Math.cos(w) * y1 - r * r * y2; y2 = y1; y1 = y; e += y * y; }
+      v.push(Math.sqrt(e));
+    }
+    const n = Math.hypot(...v);
+    return v.map((x) => x / n);
+  };
+  const E = J.ANIMAUX.map(empreinte);
+  for (let i = 0; i < E.length; i++) for (let j = 0; j < i; j++) {
+    const cos = E[i].reduce((s, x, k) => s + x * E[j][k], 0);
+    assert.ok(cos < 0.93, `${J.ANIMAUX[i]} et ${J.ANIMAUX[j]} se ressemblent trop : ${cos.toFixed(2)}`);
+  }
 });
 
 test('chaque animal a un cri audible sur un petit haut-parleur', () => {

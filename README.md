@@ -5,13 +5,17 @@ On cache des téléphones dans la maison, chacun pousse un cri d'animal toutes l
 ## Jouer
 
 1. Sur un ordinateur, une tablette ou un téléphone qui restera visible : **Créer un salon**.
-2. Chaque téléphone scanne le QR code ou tape le code à 4 lettres (8 téléphones au plus).
+2. Chaque téléphone scanne le QR code ou tape le code à 4 lettres (8 téléphones au plus), puis choisit son animal parmi 24. Deux joueurs n'ont jamais le même.
 3. Régler le nombre de cacheurs et de chercheurs. Toucher « Cache » ou « Cherche » à côté d'un prénom change son camp.
 4. Choisir les téléphones à cacher : **tous**, comme sur Wii, ou **ceux des cacheurs** seulement.
 5. Lancer la manche. Les chercheurs sortent, les cacheurs cachent, puis la chasse commence.
 6. Un téléphone trouvé : on le touche, on garde le doigt sur « Trouvé ! », on choisit qui l'a trouvé.
 
-Un point par téléphone trouvé. Chaque cacheur marque un point par téléphone resté introuvable.
+## Points
+
+- Un téléphone vaut **10 points par place** : 10 s'il est trouvé en premier, 20 en deuxième, 30 en troisième… Introuvable, il passe devant tous les autres.
+- **Le chercheur** qui le trouve gagne cette valeur.
+- **Le cacheur** la gagne aussi, plus 0 à 10 points selon le temps tenu. S'il y a plusieurs cacheurs, chacun garde les points de son propre téléphone et ils se partagent ceux des chercheurs.
 
 ## Avant de cacher un téléphone
 

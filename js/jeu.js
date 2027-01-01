@@ -1,8 +1,12 @@
 // Règles du jeu, sans affichage ni réseau : tout est testable avec `node --test`.
 // L'écran (celui qui crée le salon) est le seul à modifier cet état.
 
-export const ANIMAUX = ['chat', 'chien', 'vache', 'grenouille', 'canard', 'mouton', 'cochon', 'hibou'];
-export const MAX_TEL = ANIMAUX.length;
+export const ANIMAUX = [
+  'chat', 'chien', 'vache', 'cochon', 'mouton', 'cheval', 'ane', 'coq',
+  'canard', 'poussin', 'hibou', 'corbeau', 'grenouille', 'souris', 'singe', 'lion',
+  'elephant', 'loup', 'serpent', 'abeille', 'grillon', 'phoque', 'dauphin', 'dinosaure',
+];
+export const MAX_TEL = 8;         // au-delà, les cris se chevauchent trop pour être repérés
 export const MAX_JOUEURS = 12;
 export const HORS_LIGNE = 9000;   // ms sans nouvelles avant d'afficher « hors ligne »
 const OUBLI = 90000;              // ms avant de retirer un absent du salon
@@ -86,13 +90,15 @@ function nomLibre(s, nom) {
   return essai;
 }
 
-function ajouter(s, id, nom, tel, now) {
+const libre = (s, a) => ANIMAUX.includes(a) && !s.joueurs.some((j) => j.animal === a);
+
+function ajouter(s, id, nom, tel, now, voulu) {
   if (s.joueurs.length >= MAX_JOUEURS) return null;
-  const pris = s.joueurs.map((j) => j.animal);
-  const animal = tel ? ANIMAUX.find((a) => !pris.includes(a)) : null;
-  if (tel && !animal) return null;
+  if (tel && s.joueurs.filter((j) => j.tel).length >= MAX_TEL) return null;
+  const dispo = ANIMAUX.filter((a) => libre(s, a));
+  const animal = !tel ? null : dispo.includes(voulu) ? voulu : dispo[Math.floor(Math.random() * dispo.length)];
   const j = {
-    id, nom: nomLibre(s, nom), tel, animal, role: 's', cache: false, trouve: false, par: null,
+    id, nom: nomLibre(s, nom), tel, animal, role: 's', cache: false, trouve: false, trouveA: 0, par: null,
     vu: now, n: 0, vis: true, son: true, score: 0, nbCache: 0,
   };
   s.joueurs.push(j);
@@ -125,14 +131,20 @@ export function recevoir(s, m, now) {
     // Même prénom qu'un absent : c'est lui qui revient après avoir fermé la page.
     const nom = String(m.nom ?? '').trim().toLowerCase();
     j = s.joueurs.find((x) => x.tel && !enLigne(x, now) && x.nom.toLowerCase() === nom);
-    if (j) { j.id = m.id; j.n = 0; } else j = ajouter(s, m.id, m.nom, true, now);
+    if (j) { j.id = m.id; j.n = 0; } else j = ajouter(s, m.id, m.nom, true, now, m.animal);
     if (!j) return false;
   }
   if (m.n <= j.n) return false;
   j.n = m.n; j.vu = now; j.vis = m.vis !== false; j.son = m.son !== false;
+  // Premier arrivé, premier servi : deux téléphones n'ont jamais le même cri.
+  if (s.phase === 'salon' && libre(s, m.animal)) j.animal = m.animal;
   const t = m.trouve;
   if (t && t.m === s.manche && j.cache && (s.phase === 'chasse' || s.phase === 'fin')) {
-    j.trouve = true;
+    if (!j.trouve) {
+      // Le téléphone donne l'instant de sa découverte : une coupure de réseau ne change pas l'ordre.
+      const max = s.phase === 'fin' ? s.cfg.duree * 1000 : now - s.debut;
+      noterTrouve(j, Number.isFinite(t.a) ? Math.max(0, Math.min(t.a, max)) : max);
+    }
     if (s.joueurs.some((x) => x.id === t.par && x.role === 's')) j.par = t.par;
     verifierFin(s, now);
   }
@@ -141,9 +153,14 @@ export function recevoir(s, m, now) {
 
 export function marquerTrouve(s, id, now) {
   const j = s.joueurs.find((x) => x.id === id);
-  if (s.phase !== 'chasse' || !j?.cache) return;
-  j.trouve = true;
+  if (s.phase !== 'chasse' || !j?.cache || j.trouve) return;
+  noterTrouve(j, now - s.debut);
   verifierFin(s, now);
+}
+
+function noterTrouve(j, a) {
+  j.trouve = true;
+  j.trouveA = a;
 }
 
 function verifierFin(s, now) {
@@ -168,6 +185,7 @@ export function lancer(s, now) {
   for (const j of s.joueurs) {
     j.cache = j.tel && enLigne(j, now) && (s.cfg.telephones === 'tous' || j.role === 'c');
     j.trouve = false;
+    j.trouveA = 0;
     j.par = null;
   }
   s.phase = 'cache';
@@ -199,12 +217,29 @@ export function avancer(s, now) {
   return false;
 }
 
-// Points de la manche : 1 par animal trouvé, 1 à chaque cacheur par animal resté introuvable.
-function pointsManche(s, j) {
-  if (s.phase !== 'chasse' && s.phase !== 'fin') return 0;
-  const caches = s.joueurs.filter((x) => x.cache);
-  if (j.role === 's') return caches.filter((x) => x.par === j.id).length;
-  return s.phase === 'fin' ? caches.filter((x) => !x.trouve).length : 0;
+// Points de la manche.
+// Un téléphone vaut 10 points par place : 10 s'il est trouvé en premier, 20 en deuxième, et ainsi de suite.
+// Introuvable, il passe devant tous les autres. S'y ajoutent jusqu'à 10 points selon le temps tenu.
+export function valeurs(s) {
+  const caches = s.joueurs.filter((j) => j.cache);
+  const ordre = caches.filter((j) => j.trouve).sort((a, b) => a.trouveA - b.trouveA);
+  const v = new Map(ordre.map((j, i) => [j.id, {
+    place: i + 1, base: 10 * (i + 1), tenu: Math.floor((10 * j.trouveA) / (s.cfg.duree * 1000)),
+  }]));
+  if (s.phase === 'fin') {
+    for (const j of caches) if (!j.trouve) v.set(j.id, { place: 0, base: 10 * (caches.length + 1), tenu: 10 });
+  }
+  return v;
+}
+
+// Chercheur : 10 points par place pour chaque téléphone trouvé (sans le temps, sinon il aurait intérêt à traîner).
+// Cacheur : la valeur de son téléphone, plus sa part de ceux des chercheurs qu'il a cachés.
+function pointsManche(s, j, v = valeurs(s)) {
+  const caches = s.joueurs.filter((x) => x.cache && v.has(x.id));
+  if (j.role === 's') return caches.filter((x) => x.par === j.id).reduce((n, x) => n + v.get(x.id).base, 0);
+  const total = (l) => l.reduce((n, x) => n + v.get(x.id).base + v.get(x.id).tenu, 0);
+  return total(caches.filter((x) => x.id === j.id))
+    + Math.round(total(caches.filter((x) => x.role === 's')) / Math.max(1, nbCacheurs(s)));
 }
 
 export function retourSalon(s) {
@@ -214,6 +249,7 @@ export function retourSalon(s) {
     j.score += points[i];
     if (comptee && j.role === 'c') j.nbCache++;
     j.cache = j.trouve = false;
+    j.trouveA = 0;
     j.par = null;
   });
   s.phase = 'salon';
@@ -223,17 +259,21 @@ export function retourSalon(s) {
 // Ce que l'écran diffuse à tous. On envoie le temps restant, pas une heure :
 // les horloges des téléphones ne sont pas synchronisées.
 export function vue(s, now) {
-  const caches = s.joueurs.filter((j) => j.cache);
+  const caches = s.joueurs.filter((j) => j.cache), val = valeurs(s);
   return {
     hid: s.hid, phase: s.phase, manche: s.manche, cfg: { ...s.cfg }, temps: s.temps,
     reste: s.phase === 'cache' || s.phase === 'chasse' ? Math.max(0, s.fin - now) : 0,
     plein: s.joueurs.length >= MAX_JOUEURS || s.joueurs.filter((j) => j.tel).length >= MAX_TEL,
     exclus: s.exclus.slice(-10), nbCaches: caches.length,
-    joueurs: s.joueurs.map((j) => ({
+    joueurs: s.joueurs.map((j) => {
+      const gain = pointsManche(s, j, val), x = val.get(j.id);
+      return {
       id: j.id, nom: j.nom, tel: j.tel, animal: j.animal, role: j.role, cache: j.cache,
-      trouve: j.trouve, par: j.par, rang: caches.indexOf(j), score: j.score + pointsManche(s, j),
+      trouve: j.trouve, par: j.par, rang: caches.indexOf(j), score: j.score + gain, gain,
+      place: x?.place ?? null, valeur: x ? x.base + x.tenu : null,
       ok: enLigne(j, now), vis: j.vis, son: j.son,
-    })),
+      };
+    }),
   };
 }
 
