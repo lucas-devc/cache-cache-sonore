@@ -1,5 +1,6 @@
 import { total } from './compteur.js';
 import { h, afficher } from './ui.js';
+import { verifierVersion } from './fraicheur.js';
 
 const LIGNES = [
   ['parties', 'Parties', 'salons où au moins une manche a été jouée'],
@@ -20,3 +21,4 @@ async function charger() {
 }
 afficher('salon centre', h('h1', null, 'Parties jouées'), h('p', { class: 'consigne', role: 'status' }, 'Chargement…'));
 charger();
+verifierVersion(() => true);

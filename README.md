@@ -51,9 +51,12 @@ GitHub Pages ne fait pas tourner de serveur. Les appareils se parlent donc par t
 | `js/vues.js` | tableaux partagés entre les deux |
 | `js/sons.js` | cris et jingles synthétisés |
 | `js/net.js` | salons et relais |
+| `js/fraicheur.js` | recharge la page quand le jeu a été mis à jour |
 | `js/tuto.js` | tutoriel facultatif |
 | `js/compteur.js`, `js/stats.js` | compteur et page des totaux |
 
 Tests : `node --test test/*.mjs`
+
+Avant chaque envoi : `node outils/version.mjs`, pour que les téléphones prennent la nouvelle version tout de suite (un test échoue si on l'oublie).
 
 Bibliothèques incluses : MQTT.js (MIT), qrcode-generator (MIT), police M PLUS Rounded 1c (OFL).

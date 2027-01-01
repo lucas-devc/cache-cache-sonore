@@ -3,6 +3,7 @@ import { salonSauvegarde } from './hote.js';
 import { lancerEcran } from './ecran.js';
 import { lancerTel } from './tel.js';
 import { lancerTuto, tutoVu } from './tuto.js';
+import { verifierVersion } from './fraicheur.js';
 
 const propre = (t) => String(t).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 let occupe = false;
@@ -78,5 +79,11 @@ function retour(message) {
   history.replaceState(null, '', location.pathname + location.search);
   accueil(message);
 }
+// Jamais pendant une partie, ni si un prénom est en train d'être tapé.
+const libre = () => !occupe && !document.activeElement?.matches('input');
+const verifier = () => { if (document.visibilityState === 'visible' && libre()) verifierVersion(libre); };
+document.addEventListener('visibilitychange', verifier);
+
 addEventListener('hashchange', () => { if (!occupe) accueil(); });
 accueil();
+verifier();
