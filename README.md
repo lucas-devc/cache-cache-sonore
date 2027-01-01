@@ -30,9 +30,9 @@ Dans les réglages, **Mode de jeu → Duel** : 1 contre 1, 2 contre 2, jusqu'à 
 - Un appel ou une autre application peut couper le son. Le tableau des chercheurs le signale.
 - Le téléphone de l'hôte fait tourner le salon, même caché. S'il perd le réseau, la partie continue et le tableau se met à jour à son retour. Si sa page se ferme, la rouvrir et toucher « Reprendre le salon ».
 
-## Compteur de parties (facultatif)
+## Compteur de parties
 
-Coupé par défaut. Un hôte peut cocher « Compter mes parties » dans les réglages : chaque manche ajoute alors 1 à des totaux hébergés par [Abacus](https://github.com/JasonLovesDoggo/abacus), un service gratuit. Ni prénom ni code de salon ne part ; le service voit l'adresse IP, comme tout site. Les totaux (parties, manches, hôtes qui reviennent) se lisent sur `stats.html`. Ils sont publics et n'importe qui peut les gonfler : c'est un indice, pas une mesure exacte. Pour changer de service : `js/compteur.js`.
+Chaque manche ajoute 1 à des totaux hébergés par [Abacus](https://github.com/JasonLovesDoggo/abacus), un service gratuit. Ni prénom ni code de salon ne part ; le service voit l'adresse IP, comme tout site. Les totaux (parties, manches, hôtes qui reviennent) se lisent sur `stats.html`. Ils sont publics et n'importe qui peut les gonfler : c'est un indice, pas une mesure exacte. Pour changer de service : `js/compteur.js`.
 
 ## Mettre en ligne
 
@@ -52,7 +52,7 @@ GitHub Pages ne fait pas tourner de serveur. Les appareils se parlent donc par t
 | `js/sons.js` | cris et jingles synthétisés |
 | `js/net.js` | salons et relais |
 | `js/tuto.js` | tutoriel facultatif |
-| `js/compteur.js`, `js/stats.js` | compteur facultatif et page des totaux |
+| `js/compteur.js`, `js/stats.js` | compteur et page des totaux |
 
 Tests : `node --test test/*.mjs`
 

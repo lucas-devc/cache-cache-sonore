@@ -1,5 +1,4 @@
-// Compteur de parties, facultatif et coupé par défaut. C'est l'hôte qui l'active dans les réglages.
-// Il ajoute 1 à un total en ligne (Abacus, https://github.com/JasonLovesDoggo/abacus). Aucun prénom,
+// Compteur de parties. À chaque manche, le téléphone de l'hôte ajoute 1 à un total en ligne (Abacus, https://github.com/JasonLovesDoggo/abacus). Aucun prénom,
 // code de salon ni identifiant n'est envoyé ; comme tout site, le service voit l'adresse IP de la requête.
 
 const ESPACE = 'cache-cache-sonore';
@@ -8,13 +7,7 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const BASE = local ? new URLSearchParams(location.search).get('compteur') : 'https://abacus.jasoncameron.dev';
 
 const lire = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
-const ecrire = (cle, v) => { try { if (v === null) localStorage.removeItem(cle); else localStorage.setItem(cle, v); } catch { /* stockage bloqué */ } };
-
-export const compteurActif = () => lire('ccs.compteur') === 'oui';
-export function reglerCompteur(actif) {
-  ecrire('ccs.compteur', actif ? 'oui' : null);
-  if (!actif) ecrire('ccs.jour', null);
-}
+const ecrire = (cle, v) => { try { localStorage.setItem(cle, v); } catch { /* stockage bloqué */ } };
 
 function plusUn(cle) {
   if (!BASE) return;

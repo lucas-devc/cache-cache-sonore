@@ -2,7 +2,7 @@
 // Ne dessine rien : ecran.js (écran commun) ou tel.js (hôte qui joue) s'en charge.
 import * as J from './jeu.js';
 import { Lien, alea, numero } from './net.js';
-import { compteurActif, compterManche } from './compteur.js';
+import { compterManche } from './compteur.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SAUVEGARDE = 'ccs.salon2';
@@ -58,7 +58,8 @@ export function creerHote({ idJoueur = null, reprise = null }) {
     if (fini || !lien) return;
     if (s.manche !== mancheVue) {
       mancheVue = s.manche;
-      if (compteurActif()) { compterManche(!s.compte); s.compte = true; }
+      compterManche(!s.compte);
+      s.compte = true;
     }
     const v = hote.vue();
     const c = JSON.stringify([{ ...v, reste: 0 }, s.code]);

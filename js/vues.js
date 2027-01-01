@@ -1,6 +1,5 @@
 // Morceaux d'écran communs à l'écran de salon et aux téléphones.
 import * as J from './jeu.js';
-import { compteurActif, reglerCompteur } from './compteur.js';
 import { h, animal, chrono, chronoFin, dureeTexte, liste, LE, ordinal, points } from './ui.js';
 /* global qrcode */
 
@@ -143,9 +142,6 @@ export function tuileReglages(hote) {
     choix('duree', 'Temps de recherche'),
     choix('cachette', 'Temps pour cacher'),
     choix('intervalle', 'Un cri toutes les'),
-    h('label', { class: 'coche' },
-      h('input', { type: 'checkbox', 'data-cle': 'compteur', checked: compteurActif(), onchange: (e) => reglerCompteur(e.target.checked) }),
-      h('span', null, 'Compter mes parties', h('small', null, 'Facultatif. Ajoute 1 à un total en ligne, sans prénom ni code de salon.'))),
     h('details', { open: aideOuverte, ontoggle: (e) => { aideOuverte = e.target.open; } }, h('summary', null, duel ? 'Comment marche le duel' : 'Comment on marque des points'),
       duel ? [
         h('p', null, 'À chaque tour, les deux équipes cachent leurs téléphones l’une après l’autre.'),

@@ -70,7 +70,8 @@ function accueil(message) {
       h('div', { class: 'tetes' }, ['hibou', 'chat', 'cochon', 'grenouille'].map((a) => animal(a))), h('div', { class: 'canape' }, h('i'), h('i'), h('i'))),
     tuto,
     h('div', { class: 'portes' }, code ? [entrer, creer] : [creer, entrer]),
-    ecran);
+    ecran,
+    h('p', { class: 'option-ecran' }, h('small', null, 'Les parties sont comptées, sans prénom ni code de salon.')));
 }
 
 function retour(message) {

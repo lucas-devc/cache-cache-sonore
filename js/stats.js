@@ -15,7 +15,6 @@ async function charger() {
       ? h('p', { class: 'consigne', role: 'status' }, 'Le compteur ne répond pas. Réessaie dans un moment.')
       : [h('dl', { class: 'totaux' }, LIGNES.map(([, nom, aide], i) => h('div', { class: 'tuile' }, h('dt', null, nom), h('dd', null, h('strong', null, v[i].toLocaleString('fr-FR')), h('span', null, aide))))),
         h('p', { class: 'consigne' }, parties ? `${Math.round((100 * retours) / parties)} % des parties sont jouées par un hôte qui revient.` : 'Aucune partie comptée pour l’instant.')],
-    h('p', { class: 'note' }, 'Seules les parties des hôtes qui ont activé le compteur sont comptées : le vrai total est plus élevé.'),
     h('button', { class: 'principal', type: 'button', 'data-cle': 'maj', onclick: charger }, 'Actualiser'),
     h('a', { href: './' }, 'Retour au jeu'));
 }
