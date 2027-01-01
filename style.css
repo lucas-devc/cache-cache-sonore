@@ -100,6 +100,17 @@ span.role { border-radius: 999px; font-weight: 800; text-align: center; padding-
 .bascule input:focus-visible + span { outline: 4px solid var(--encre); outline-offset: 3px; }
 .lancer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.5rem; padding: 1rem 0; margin-top: .25rem; background: var(--ciel); text-align: center; }
 
+/* Duel */
+:root { --e0: #6b3fb8; --e1: #b84a00; }
+.role.e0, .camp.e0 { background: var(--e0); } .role.e1, .camp.e1 { background: var(--e1); }
+.equipe { display: grid; gap: .5rem; border-left: 6px solid var(--e0); padding-left: .7rem; }
+.equipe.e1 { border-color: var(--e1); }
+h3 { font-size: 1.05rem; font-weight: 800; }
+.score-duel { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; width: min(100%, 26rem); margin-inline: auto; text-align: center; }
+.camp-duel { display: grid; justify-items: center; align-content: start; color: #fff; background: var(--e0); border-radius: 1.3rem; padding: .6rem .5rem; line-height: 1.2; }
+.camp-duel.e1 { background: var(--e1); }
+.camp-duel strong { font-size: 2.6rem; font-weight: 800; line-height: 1.1; }
+
 /* Mon joueur, en haut du salon */
 .moi { grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; margin-bottom: 1rem; }
 .moi-texte { display: grid; gap: .4rem; justify-items: start; }

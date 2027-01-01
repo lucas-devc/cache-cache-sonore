@@ -12,7 +12,13 @@ On cache des téléphones dans la maison, chacun pousse un cri d'animal toutes l
 
 **Avec une télé ou un ordinateur**, « En faire un écran commun » affiche la partie pour tout le monde sans jouer. On peut alors cacher tous les téléphones, comme sur Wii.
 
-## Points
+## Duel
+
+Dans les réglages, **Mode de jeu → Duel** : 1 contre 1, 2 contre 2, jusqu'à 4 contre 4. Les équipes se forment toutes seules ; toucher l'équipe d'un joueur le fait changer de camp, « Équipes au hasard » les mélange.
+
+À chaque tour, les deux équipes cachent leurs téléphones l'une après l'autre. Celle dont les téléphones tiennent le plus longtemps gagne le tour (en moyenne par téléphone, ce qui reste juste à 2 contre 3). Un téléphone introuvable compte pour tout le temps de recherche. Il faut 1, 2, 3 ou 5 tours pour gagner le duel.
+
+## Points du mode classique
 
 - Un téléphone vaut **10 points par place** : 10 s'il est trouvé en premier, 20 en deuxième, 30 en troisième… Introuvable, il passe devant tous les autres.
 - **Le chercheur** qui le trouve gagne cette valeur.

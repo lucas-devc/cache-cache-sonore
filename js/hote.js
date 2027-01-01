@@ -4,7 +4,7 @@ import * as J from './jeu.js';
 import { Lien, alea, numero } from './net.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const SAUVEGARDE = 'ccs.salon';
+const SAUVEGARDE = 'ccs.salon2';
 const nouveauCode = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTRES[x % 24]).join('');
 
 export function salonSauvegarde() {

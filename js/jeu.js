@@ -18,14 +18,16 @@ export const CHOIX = {
   cachette: [30, 60, 90, 120],
   intervalle: [5, 10, 15, 20],
   telephones: ['tous', 'cacheurs'],
+  mode: ['libre', 'duel'],
+  victoires: [1, 2, 3, 5],
 };
 
 // hote : identifiant du joueur qui a créé le salon, ou null si c'est un écran commun qui ne joue pas.
 export function nouveauSalon(code, hid, hote = null) {
   return {
     code, hid, hote, phase: 'salon', manche: 0, debut: 0, fin: 0, temps: 0,
-    cfg: { cacheurs: 1, telephones: hote ? 'cacheurs' : 'tous', duree: 180, cachette: 60, intervalle: 10 },
-    joueurs: [], exclus: [],
+    cfg: { cacheurs: 1, telephones: hote ? 'cacheurs' : 'tous', duree: 180, cachette: 60, intervalle: 10, mode: 'libre', victoires: 2 },
+    joueurs: [], exclus: [], duel: null,
   };
 }
 
@@ -35,6 +37,10 @@ export const nbCacheurs = (s) => s.joueurs.filter((j) => j.role === 'c').length;
 
 // Ajuste les rôles pour avoir le nombre de cacheurs demandé, en gardant ceux déjà choisis.
 export function ajusterRoles(s) {
+  if (enDuel(s)) {
+    for (const j of s.joueurs) j.role = j.equipe === s.duel.cacheur ? 'c' : 's';
+    return;
+  }
   const voulu = Math.max(0, Math.min(s.cfg.cacheurs, s.joueurs.length - 1));
   for (const j of s.joueurs) if (j.role === 'c' && !peutCacher(s, j)) j.role = 's';
   let cacheurs = s.joueurs.filter((j) => j.role === 'c');
@@ -56,6 +62,10 @@ export function reglerCacheurs(s, n) {
 export function regler(s, cle, valeur) {
   // Sans écran commun, les chercheurs gardent leur téléphone : c'est là que s'affiche la partie.
   if (!CHOIX[cle]?.includes(valeur) || (cle === 'telephones' && s.hote)) return;
+  if (cle === 'mode' && valeur !== s.cfg.mode) {
+    s.duel = valeur === 'duel' ? nouveauDuel() : null;
+    if (s.duel) faireEquipes(s, s.joueurs);
+  }
   s.cfg[cle] = valeur;
   ajusterRoles(s);
 }
@@ -74,6 +84,63 @@ export function basculerRole(s, id) {
   j.role = j.role === 'c' ? 's' : 'c';
   s.cfg.cacheurs = nbCacheurs(s);
   return true;
+}
+
+// ---- Duel : deux équipes, un tour = chacune cache une fois ----
+
+export const enDuel = (s) => !!s.duel;
+export const equipe = (s, e) => s.joueurs.filter((j) => j.equipe === e);
+const nouveauDuel = (premier = 0) => ({ points: [0, 0], tour: 1, premier, cacheur: premier, temps: [null, null] });
+export const duelEntame = (s) => enDuel(s) && (s.duel.tour > 1 || s.duel.temps.some((t) => t !== null));
+
+// Répartit un joueur sur deux, les téléphones d'abord pour que chaque équipe en ait autant.
+function faireEquipes(s, ordre) {
+  [...ordre].sort((a, b) => b.tel - a.tel).forEach((j, i) => { j.equipe = i % 2; });
+}
+
+export function melangerEquipes(s) {
+  if (!enDuel(s) || s.phase !== 'salon') return;
+  faireEquipes(s, s.joueurs.map((j) => [Math.random(), j]).sort((a, b) => a[0] - b[0]).map((x) => x[1]));
+  ajusterRoles(s);
+}
+
+export function changerEquipe(s, id) {
+  const j = s.joueurs.find((x) => x.id === id);
+  if (!j || !enDuel(s) || s.phase !== 'salon') return;
+  j.equipe = 1 - j.equipe;
+  ajusterRoles(s);
+}
+
+export function remiseAZero(s) {
+  if (!enDuel(s) || s.phase !== 'salon') return;
+  s.duel = nouveauDuel(s.duel.premier);
+  ajusterRoles(s);
+}
+
+// Où en est le duel, manche en cours comprise. Le temps d'une équipe est la moyenne de ce que
+// ses téléphones ont tenu : cela reste juste à 2 contre 3.
+export function bilanDuel(s) {
+  if (!enDuel(s)) return null;
+  const d = s.duel, temps = [...d.temps], points = [...d.points];
+  const caches = s.joueurs.filter((j) => j.cache);
+  if (s.phase === 'fin' && caches.length) {
+    const somme = caches.reduce((n, j) => n + (j.trouve ? j.trouveA : s.cfg.duree * 1000), 0);
+    temps[d.cacheur] = Math.round(somme / caches.length / 100) * 100;
+  }
+  const tourFini = temps.every((t) => t !== null);
+  const gagnantTour = !tourFini || temps[0] === temps[1] ? null : temps[0] > temps[1] ? 0 : 1;
+  if (gagnantTour !== null) points[gagnantTour]++;
+  const vainqueur = gagnantTour !== null && points[gagnantTour] >= s.cfg.victoires ? gagnantTour : null;
+  return { points, temps, tour: d.tour, cacheur: d.cacheur, tourFini, gagnantTour, vainqueur, entame: duelEntame(s) };
+}
+
+function avancerDuel(s) {
+  const b = bilanDuel(s), d = s.duel;
+  if (b.vainqueur !== null) { s.duel = nouveauDuel(1 - d.premier); return; }
+  d.points = b.points;
+  d.temps = b.tourFini ? [null, null] : b.temps;
+  if (b.tourFini) d.tour++;
+  d.cacheur = 1 - d.cacheur;
 }
 
 // Nouvelle manche : ceux qui ont le moins caché passent en premier.
@@ -102,8 +169,11 @@ function ajouter(s, id, nom, tel, now, voulu) {
   const animal = !tel ? null : dispo.includes(voulu) ? voulu : dispo[Math.floor(Math.random() * dispo.length)];
   const j = {
     id, nom: nomLibre(s, nom), tel, animal, role: 's', cache: false, trouve: false, trouveA: 0, par: null,
-    vu: now, n: 0, vis: true, son: true, score: 0, nbCache: 0, pret: false, k: 0,
+    vu: now, n: 0, vis: true, son: true, score: 0, nbCache: 0, pret: false, k: 0, recupere: false,
+    equipe: 0,
   };
+  const compte = (e) => equipe(s, e).filter((x) => x.tel === tel).length;
+  j.equipe = compte(1) < compte(0) ? 1 : 0;
   s.joueurs.push(j);
   if (s.phase === 'salon') ajusterRoles(s);
   return j;
@@ -141,6 +211,7 @@ export function recevoir(s, m, now) {
   j.n = m.n; j.vu = now; j.vis = m.vis !== false; j.son = m.son !== false;
   // Premier arrivé, premier servi : deux téléphones n'ont jamais le même cri.
   if (s.phase === 'salon' && libre(s, m.animal)) j.animal = m.animal;
+  if (s.phase === 'fin' && m.calme === s.manche) j.recupere = true;
   const t = m.trouve;
   if (t && t.m === s.manche && j.cache && (s.phase === 'chasse' || s.phase === 'fin')) {
     if (!j.trouve) {
@@ -199,6 +270,7 @@ export function empechement(s, now) {
   const tels = s.joueurs.filter((j) => j.tel && enLigne(j, now));
   if (!tels.length) return 'Il faut au moins un téléphone connecté.';
   if (s.joueurs.length < 2) return 'Il faut au moins deux joueurs : un qui cache, un qui cherche.';
+  if (enDuel(s)) return [0, 1].every((e) => tels.some((j) => j.equipe === e)) ? null : 'Il faut un téléphone en ligne dans chaque équipe.';
   if (!nbCacheurs(s)) return 'Il faut au moins un cacheur.';
   if (s.cfg.telephones === 'cacheurs' && !tels.some((j) => j.role === 'c')) return 'Aucun cacheur n’a son téléphone en ligne.';
   return null;
@@ -208,8 +280,8 @@ export function lancer(s, now) {
   if (s.phase !== 'salon' || empechement(s, now)) return false;
   s.manche++;
   for (const j of s.joueurs) {
-    j.cache = j.tel && enLigne(j, now) && (s.cfg.telephones === 'tous' || j.role === 'c');
-    j.trouve = j.pret = false;
+    j.cache = j.tel && enLigne(j, now) && ((s.cfg.telephones === 'tous' && !enDuel(s)) || j.role === 'c');
+    j.trouve = j.pret = j.recupere = false;
     j.trouveA = 0;
     j.par = null;
   }
@@ -268,17 +340,25 @@ function pointsManche(s, j, v = valeurs(s)) {
 }
 
 export function retourSalon(s) {
-  const comptee = s.phase === 'fin';
-  const points = s.joueurs.map((j) => (comptee ? pointsManche(s, j) : 0));
+  const comptee = s.phase === 'fin', duel = enDuel(s);
+  if (comptee && duel) avancerDuel(s);
+  const points = s.joueurs.map((j) => (comptee && !duel ? pointsManche(s, j) : 0));
   s.joueurs.forEach((j, i) => {
     j.score += points[i];
-    if (comptee && j.role === 'c') j.nbCache++;
+    if (comptee && !duel && j.role === 'c') j.nbCache++;
     j.cache = j.trouve = false;
     j.trouveA = 0;
     j.par = null;
   });
   s.phase = 'salon';
-  if (comptee) tournerRoles(s); else ajusterRoles(s);
+  if (comptee && !duel) tournerRoles(s); else ajusterRoles(s);
+}
+
+// Après les résultats. En duel on enchaîne directement, sauf s'il vient de se terminer.
+export function suivante(s, now) {
+  const enchainer = enDuel(s) && bilanDuel(s).vainqueur === null;
+  retourSalon(s);
+  if (enchainer) lancer(s, now);
 }
 
 // Ce que l'écran diffuse à tous. On envoie le temps restant, pas une heure :
@@ -289,13 +369,15 @@ export function vue(s, now) {
     hid: s.hid, hote: s.hote, phase: s.phase, manche: s.manche, cfg: { ...s.cfg }, temps: s.temps,
     reste: s.phase === 'cache' || s.phase === 'chasse' ? Math.max(0, s.fin - now) : 0,
     plein: s.joueurs.length >= MAX_JOUEURS || s.joueurs.filter((j) => j.tel).length >= MAX_TEL,
-    exclus: s.exclus.slice(-10), nbCaches: caches.length,
+    duel: bilanDuel(s), exclus: s.exclus.slice(-10), nbCaches: caches.length,
     joueurs: s.joueurs.map((j) => {
-      const gain = pointsManche(s, j, val), x = val.get(j.id);
+      const gain = enDuel(s) ? 0 : pointsManche(s, j, val), x = val.get(j.id);
       return {
       id: j.id, nom: j.nom, tel: j.tel, animal: j.animal, role: j.role, cache: j.cache, pret: j.pret,
       trouve: j.trouve, par: j.par, rang: caches.indexOf(j), score: j.score + gain, gain,
       place: x?.place ?? null, valeur: x ? x.base + x.tenu : null,
+      equipe: j.equipe, tenu: j.trouve ? j.trouveA : s.cfg.duree * 1000,
+      perdu: s.phase === 'fin' && j.cache && !j.trouve && !j.recupere,
       ok: enLigne(j, now), vis: j.vis, son: j.son,
       };
     }),

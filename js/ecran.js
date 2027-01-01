@@ -3,7 +3,7 @@ import * as J from './jeu.js';
 import { creerHote } from './hote.js';
 import { activerSon, jouer } from './sons.js';
 import { h, afficher, animal, resterAllume } from './ui.js';
-import { nomsDe, nbRole, tuileCode, tuileJoueurs, tuileReglages, barreLancer, tableauChasse, animer, resumeFin, resultats } from './vues.js';
+import { nomsDe, nbRole, tuileCode, tuileJoueurs, tuileReglages, barreLancer, tableauChasse, animer, resumeFin, resultats, titreFin, boutonSuite } from './vues.js';
 
 export function lancerEcran(quitter, reprise) {
   const hote = creerHote({ reprise }), s = hote.s, memoire = {};
@@ -14,7 +14,7 @@ export function lancerEcran(quitter, reprise) {
     if (v.phase !== phaseVue) {
       phaseVue = v.phase;
       if (phaseVue === 'chasse') jouer('depart');
-      if (phaseVue === 'fin') jouer(v.joueurs.some((j) => j.cache && !j.trouve) ? 'perdu' : 'gagne');
+      if (phaseVue === 'fin') jouer(v.duel?.vainqueur == null && v.joueurs.some((j) => j.cache && !j.trouve) ? 'perdu' : 'gagne');
       scrollTo(0, 0);
     }
     const c = JSON.stringify([{ ...v, reste: 0 }, hote.relie, s.code]);
@@ -50,10 +50,10 @@ export function lancerEcran(quitter, reprise) {
     })),
 
     fin: (v) => afficher('salon centre',
-      h('h1', null, v.joueurs.some((j) => j.cache && !j.trouve) ? 'Temps écoulé !' : 'Tout est retrouvé !'),
+      h('h1', null, titreFin(v)),
       h('p', { class: 'consigne' }, resumeFin(v)),
       resultats(v),
-      h('button', { class: 'principal', type: 'button', 'data-cle': 'go', onclick: hote.agir(() => J.retourSalon(s)) }, 'Manche suivante')),
+      boutonSuite(v, hote)),
   };
 
   function fermer() {

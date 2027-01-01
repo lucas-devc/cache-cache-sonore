@@ -211,3 +211,83 @@ test('les demandes des téléphones : prêt, trouvé à la place d’un muet, ar
   cmd('d', 5, 'arreter', null, T + 14000);
   assert.equal(s.phase, 'salon');
 });
+
+const duel = (n, victoires = 2) => {
+  const s = J.nouveauSalon('ABCD', 'h', 'a');
+  [...'abcdefgh'].slice(0, n).forEach((id) => J.recevoir(s, { id, nom: id, n: 1 }, T));
+  J.regler(s, 'mode', 'duel');
+  J.regler(s, 'victoires', victoires);
+  return s;
+};
+let h = T, num = 100;
+// Joue une manche ; `tenus` donne les ms tenues par chaque téléphone caché (null : introuvable).
+const jouer = (s, tenus, deja = false) => {
+  h += 1000;
+  s.joueurs.forEach((j) => { j.vu = h; });
+  if (!deja) assert.ok(J.lancer(s, h));
+  h = s.fin; J.avancer(s, h);
+  s.joueurs.filter((j) => j.cache).forEach((j, i) => { if (tenus[i] !== null) J.recevoir(s, { id: j.id, n: ++num, trouve: { m: s.manche, a: tenus[i] } }, h + 100000); });
+  h = s.fin; J.avancer(s, h);
+  assert.equal(s.phase, 'fin');
+  s.joueurs.forEach((j) => { j.vu = h; });
+};
+
+test('duel : équipes équilibrées de 1 contre 1 à 4 contre 4', () => {
+  for (const n of [2, 4, 6, 8]) {
+    const s = duel(n);
+    assert.equal(J.equipe(s, 0).length, n / 2);
+    J.melangerEquipes(s);
+    assert.equal(J.equipe(s, 1).length, n / 2);
+    J.lancer(s, T);
+    assert.equal(s.joueurs.filter((j) => j.cache).length, n / 2, 'seule une équipe cache');
+  }
+  const s = duel(2);
+  J.changerEquipe(s, 'b');
+  assert.match(J.empechement(s, T), /chaque équipe/);
+});
+
+test('duel 1 contre 1 : deux tours gagnants, puis revanche', () => {
+  const s = duel(2);
+  jouer(s, [40000]);
+  let b = J.bilanDuel(s);
+  assert.deepEqual([b.temps, b.tourFini, b.vainqueur], [[40000, null], false, null]);
+  J.suivante(s, h);
+  assert.equal(s.phase, 'cache', 'la manche retour s’enchaîne');
+  assert.deepEqual(s.joueurs.map((j) => j.cache), [false, true]);
+  jouer(s, [55000], true);
+  b = J.bilanDuel(s);
+  assert.deepEqual([b.points, b.gagnantTour, b.vainqueur], [[0, 1], 1, null]);
+  J.suivante(s, h); jouer(s, [null], true);
+  J.suivante(s, h); jouer(s, [null], true);
+  assert.deepEqual([J.bilanDuel(s).points, J.bilanDuel(s).gagnantTour], [[0, 1], null], 'égalité : personne ne marque');
+  J.suivante(s, h); jouer(s, [10000], true);
+  J.suivante(s, h); jouer(s, [10200], true);
+  assert.equal(J.bilanDuel(s).vainqueur, 1);
+  J.suivante(s, h);
+  assert.equal(s.phase, 'salon');
+  assert.deepEqual([s.duel.points, s.duel.cacheur, J.duelEntame(s)], [[0, 0], 1, false]);
+  assert.deepEqual(s.joueurs.map((j) => j.score), [0, 0], 'le duel ne touche pas aux points classiques');
+});
+
+test('duel inégal : on compare des moyennes ; une manche arrêtée se rejoue', () => {
+  const s = duel(5, 1);
+  jouer(s, [10000, 20000, 60000]);
+  J.suivante(s, h);
+  J.retourSalon(s);
+  assert.equal(s.duel.cacheur, 1);
+  assert.equal(s.duel.temps[0], 30000);
+  jouer(s, [30000, 32000]);
+  assert.equal(J.bilanDuel(s).vainqueur, 1);
+  J.retourSalon(s);
+  J.regler(s, 'mode', 'libre');
+  assert.equal(J.vue(s, h).duel, null);
+  assert.equal(J.nbCacheurs(s), 1);
+});
+
+test('un téléphone introuvable est signalé jusqu’à ce qu’on l’arrête', () => {
+  const s = duel(2);
+  jouer(s, [null]);
+  assert.equal(J.vue(s, h).joueurs[0].perdu, true);
+  J.recevoir(s, { id: 'a', n: ++num, calme: s.manche }, h);
+  assert.equal(J.vue(s, h).joueurs[0].perdu, false);
+});
