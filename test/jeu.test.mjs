@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as J from '../js/jeu.js';
+import { synthese } from '../js/sons.js';
+
+const T = 1_000_000;
+const salon = (...noms) => {
+  const s = J.nouveauSalon('ABCD', 'h');
+  noms.forEach((nom, i) => J.recevoir(s, { id: nom, nom, n: i + 1 }, T));
+  return s;
+};
+const roles = (s) => s.joueurs.map((j) => j.role).join('');
+
+test('le nombre de cacheurs et de chercheurs se règle et reste cohérent', () => {
+  const s = salon('a', 'b', 'c', 'd', 'e');
+  assert.equal(J.nbCacheurs(s), 1);
+  J.reglerCacheurs(s, 3);
+  assert.equal(J.nbCacheurs(s), 3);
+  J.reglerCacheurs(s, 99);
+  assert.equal(J.nbCacheurs(s), 4, 'il reste toujours un chercheur');
+  J.reglerCacheurs(s, 2);
+  J.retirer(s, 'a');
+  assert.equal(J.nbCacheurs(s), 2);
+});
+
+test('toucher un joueur change son camp, sans vider un camp', () => {
+  const s = salon('a', 'b', 'c');
+  assert.equal(roles(s), 'css');
+  J.basculerRole(s, 'b');
+  assert.equal(roles(s), 'ccs');
+  J.basculerRole(s, 'c');
+  assert.equal(J.nbCacheurs(s), 2);
+  assert.equal(s.joueurs[2].role, 'c');
+});
+
+test('une manche complète : cacher, chercher, tout trouver', () => {
+  const s = salon('a', 'b', 'c');
+  assert.ok(J.lancer(s, T));
+  assert.equal(s.joueurs.filter((j) => j.cache).length, 3);
+  J.cestCache(s, T);
+  assert.ok(J.avancer(s, T + 5000));
+  assert.equal(s.phase, 'chasse');
+  for (const [i, id] of ['a', 'b', 'c'].entries()) J.recevoir(s, { id, n: 100 + i, trouve: { m: 1, par: 'b' } }, T + 20000 + i);
+  assert.equal(s.phase, 'fin');
+  const v = J.vue(s, T + 21000);
+  assert.deepEqual(v.joueurs.map((j) => j.score), [0, 3, 0]);
+  J.retourSalon(s);
+  assert.deepEqual(s.joueurs.map((j) => j.score), [0, 3, 0]);
+  assert.notEqual(s.joueurs[0].role, 'c', 'le cacheur change à la manche suivante');
+});
+
+test('temps écoulé : les cacheurs marquent ; une trouvaille transmise en retard compte', () => {
+  const s = salon('a', 'b', 'c');
+  J.regler(s, 'telephones', 'cacheurs');
+  J.lancer(s, T);
+  assert.deepEqual(s.joueurs.map((j) => j.cache), [true, false, false]);
+  J.avancer(s, T + 60000);
+  J.avancer(s, T + 60000 + 180000);
+  assert.equal(s.phase, 'fin');
+  assert.equal(J.vue(s, 0).joueurs[0].score, 1);
+  J.recevoir(s, { id: 'a', n: 50, trouve: { m: 1, par: 'c' } }, T + 241000);
+  assert.deepEqual(J.vue(s, 0).joueurs.map((j) => j.score), [0, 0, 1]);
+});
+
+test('messages en double, périmés ou d’une autre manche ignorés', () => {
+  const s = salon('a', 'b');
+  J.lancer(s, T);
+  J.avancer(s, T + 60000);
+  assert.equal(J.recevoir(s, { id: 'a', n: 1, trouve: { m: 1 } }, T + 61000), false);
+  J.recevoir(s, { id: 'a', n: 90, trouve: { m: 0 } }, T + 61000);
+  assert.equal(s.joueurs[0].trouve, false);
+});
+
+test('huit téléphones au plus, exclusion, retour d’un absent', () => {
+  const s = salon(...'abcdefghi');
+  assert.equal(s.joueurs.length, 8);
+  assert.equal(new Set(s.joueurs.map((j) => j.animal)).size, 8);
+  J.retirer(s, 'a');
+  J.recevoir(s, { id: 'a', nom: 'a', n: 999 }, T);
+  assert.equal(s.joueurs.length, 7);
+  const r = salon('Léa', 'Tom');
+  J.recevoir(r, { id: 'neuf', nom: 'léa', n: 999 }, T + 20000);
+  assert.equal(r.joueurs.length, 2);
+  assert.equal(r.joueurs[0].id, 'neuf');
+});
+
+test('un joueur sans téléphone ne peut pas cacher quand seuls les cacheurs cachent le leur', () => {
+  const s = salon('a');
+  J.ajouterSansTel(s, 'papa');
+  J.basculerRole(s, s.joueurs[1].id);
+  assert.equal(roles(s), 'sc');
+  J.regler(s, 'telephones', 'cacheurs');
+  assert.equal(roles(s), 'cs');
+});
+
+test('les cris sont espacés et décalés', () => {
+  assert.equal(J.numeroCri(0, 0, 2, 10), 0);
+  assert.equal(J.numeroCri(4999, 1, 2, 10), -1);
+  assert.equal(J.numeroCri(5000, 1, 2, 10), 0);
+  assert.equal(J.numeroCri(25000, 1, 2, 10), 2);
+});
+
+test('chaque animal a un cri audible sur un petit haut-parleur', () => {
+  for (const a of J.ANIMAUX) {
+    const o = synthese(a, 44100);
+    assert.ok(o.every(Number.isFinite), a);
+    // Énergie au-dessus de ~450 Hz (passe-haut simple) : un téléphone ne rend pas les graves.
+    let y = 0, p = 0, haut = 0;
+    for (const x of o) { y = 0.94 * (y + x - p); p = x; haut += y * y; }
+    const rms = Math.sqrt(haut / o.length);
+    assert.ok(rms > 0.06, `${a} trop faible : ${rms.toFixed(3)}`);
+  }
+});
