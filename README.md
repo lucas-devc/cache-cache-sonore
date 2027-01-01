@@ -4,12 +4,13 @@ On cache des téléphones dans la maison, chacun pousse un cri d'animal toutes l
 
 ## Jouer
 
-1. Sur un ordinateur, une tablette ou un téléphone qui restera visible : **Créer un salon**.
-2. Chaque téléphone scanne le QR code ou tape le code à 4 lettres (8 téléphones au plus), puis choisit son animal parmi 24. Deux joueurs n'ont jamais le même.
-3. Régler le nombre de cacheurs et de chercheurs. Toucher « Cache » ou « Cherche » à côté d'un prénom change son camp.
-4. Choisir les téléphones à cacher : **tous**, comme sur Wii, ou **ceux des cacheurs** seulement.
-5. Lancer la manche. Les chercheurs sortent, les cacheurs cachent, puis la chasse commence.
-6. Un téléphone trouvé : on le touche, on garde le doigt sur « Trouvé ! », on choisit qui l'a trouvé.
+1. Un joueur touche **Créer un salon** sur son téléphone. Il joue comme les autres et règle la partie.
+2. Les autres scannent le QR code ou tapent le code à 4 lettres (8 téléphones au plus). Chacun choisit son animal parmi 24 ; deux joueurs n'ont jamais le même.
+3. L'hôte règle le nombre de cacheurs et de chercheurs. Toucher « Cache » ou « Cherche » à côté d'un prénom change son camp.
+4. Les cacheurs cachent leur téléphone, les chercheurs sortent avec le leur : il affiche le chrono, les animaux restants et qui a trouvé quoi.
+5. Un téléphone trouvé : on le touche, on garde le doigt sur « Trouvé ! », on choisit qui l'a trouvé.
+
+**Avec une télé ou un ordinateur**, « En faire un écran commun » affiche la partie pour tout le monde sans jouer. On peut alors cacher tous les téléphones, comme sur Wii.
 
 ## Points
 
@@ -20,7 +21,8 @@ On cache des téléphones dans la maison, chacun pousse un cri d'animal toutes l
 ## Avant de cacher un téléphone
 
 - Volume à fond, Bluetooth coupé, et surtout **ne pas verrouiller l'écran** : une page web ne peut pas sonner de façon fiable téléphone verrouillé.
-- Un appel ou une autre application peut couper le son. L'écran du salon le signale.
+- Un appel ou une autre application peut couper le son. Le tableau des chercheurs le signale.
+- Le téléphone de l'hôte fait tourner le salon, même caché. S'il perd le réseau, la partie continue et le tableau se met à jour à son retour. Si sa page se ferme, la rouvrir et toucher « Reprendre le salon ».
 
 ## Mettre en ligne
 
@@ -33,8 +35,10 @@ GitHub Pages ne fait pas tourner de serveur. Les appareils se parlent donc par t
 | Fichier | Rôle |
 | --- | --- |
 | `js/jeu.js` | règles du jeu |
-| `js/ecran.js` | écran du salon |
-| `js/tel.js` | téléphone d'un joueur |
+| `js/hote.js` | gestion du salon sur l'appareil qui l'a créé |
+| `js/tel.js` | téléphone d'un joueur, hôte compris |
+| `js/ecran.js` | écran commun facultatif |
+| `js/vues.js` | tableaux partagés entre les deux |
 | `js/sons.js` | cris et jingles synthétisés |
 | `js/net.js` | salons et relais |
 

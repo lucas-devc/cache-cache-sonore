@@ -62,7 +62,8 @@ label { display: grid; gap: .3rem; }
 .canape::after { content: ''; position: absolute; inset: 30% 0 0; border: solid #c93a68; border-width: 0 clamp(1.9rem, 7vw, 2.8rem); border-radius: 1.2rem; }
 .portes { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
 .portes .tuile { display: flex; flex-direction: column; }
-.portes .tuile > p + button, .portes .tuile > .principal:last-child { margin-top: auto; }
+.portes .tuile > button:last-child { margin-top: auto; }
+.option-ecran { text-align: center; }
 .champ-code { text-transform: uppercase; letter-spacing: .35em; font-weight: 800; font-size: 1.5rem; }
 .erreur:empty { display: none; }
 .erreur { color: #b3164a; font-weight: 800; }
@@ -84,6 +85,7 @@ label { display: grid; gap: .3rem; }
 .absent .animal { filter: grayscale(1); opacity: .5; }
 .role { color: #fff; border-color: transparent; min-width: 6rem; padding-inline: .7rem; }
 .role.c { background: #c92f62; } .role.s { background: var(--cherche); }
+span.role { border-radius: 999px; font-weight: 800; text-align: center; padding-block: .35rem; }
 .croix { background: none; border-color: transparent; min-width: 2.75rem; padding: 0; font-size: 1.4rem; line-height: 1; }
 .ajout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
 .pas { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem 4.6rem 2.75rem; align-items: center; gap: .3rem; }
@@ -98,13 +100,23 @@ label { display: grid; gap: .3rem; }
 .bascule input:focus-visible + span { outline: 4px solid var(--encre); outline-offset: 3px; }
 .lancer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.5rem; padding: 1rem 0; margin-top: .25rem; background: var(--ciel); text-align: center; }
 
+/* Mon joueur, en haut du salon */
+.moi { grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; margin-bottom: 1rem; }
+.moi-texte { display: grid; gap: .4rem; justify-items: start; }
+.moi .camp { font-size: 1.05rem; padding: .2rem 1rem; }
+.moi .duo, .moi .note { grid-column: 1 / -1; }
+.moi .duo { justify-content: stretch; }
+.moi .duo button { flex: 1 1 9rem; min-height: 3rem; }
+.salon-grille.invite { grid-template-columns: minmax(0, 1fr); }
+.attente { text-align: center; padding: 1rem 0; font-weight: 800; }
+@media (min-width: 46rem) { .moi { grid-template-columns: 6.5rem minmax(0, 1fr) auto; } .moi .duo { grid-column: auto; } }
+
 /* Écrans centrés : cachette, recherche, résultats, téléphone */
 .centre #app { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(.9rem, 2.4dvh, 1.6rem); text-align: center; max-width: 60rem; }
 .chrono { font-weight: 800; font-size: clamp(5rem, 24vw, 12rem); line-height: .9; font-variant-numeric: tabular-nums; }
 .consigne { font-size: 1.2rem; max-width: 34em; }
 .camp { font-weight: 800; font-size: 1.3rem; color: #fff; border-radius: 999px; padding: .3rem 1.3rem; }
 .camp.c { background: #c92f62; } .camp.s { background: var(--cherche); }
-.verifs { text-align: left; display: grid; gap: .5rem; max-width: 24rem; background: var(--blanc); border-radius: 1.4rem; padding: 1rem 1.2rem; }
 .rangee { display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem; }
 .carte { width: 8.5rem; background: var(--blanc); border: 4px solid var(--bord); border-radius: 1.5rem; padding: .8rem; display: grid; gap: .2rem; justify-items: center; align-content: start; }
 .carte .animal { width: 5.2rem; }

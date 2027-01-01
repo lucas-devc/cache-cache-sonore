@@ -177,3 +177,37 @@ test('chaque animal a un cri audible sur un petit haut-parleur', () => {
     assert.ok(rms > 0.06, `${a} trop faible : ${rms.toFixed(3)}`);
   }
 });
+
+test('l’hôte joue : les chercheurs gardent leur téléphone', () => {
+  const s = J.nouveauSalon('ABCD', 'h', 'a');
+  ['a', 'b', 'c', 'd'].forEach((id) => J.recevoir(s, { id, nom: id, n: 1 }, T));
+  J.regler(s, 'telephones', 'tous');
+  J.reglerCacheurs(s, 2);
+  J.lancer(s, T);
+  assert.deepEqual(s.joueurs.map((j) => j.cache), [true, true, false, false]);
+});
+
+test('les demandes des téléphones : prêt, trouvé à la place d’un muet, arrêter', () => {
+  const s = J.nouveauSalon('ABCD', 'h', 'a');
+  ['a', 'b', 'c', 'd'].forEach((id) => J.recevoir(s, { id, nom: id, n: 1 }, T));
+  J.reglerCacheurs(s, 2);
+  J.lancer(s, T);
+  const cmd = (id, n, t, quoi, now, m = 1) => J.recevoir(s, { id, n, cmd: { t, id: quoi, k: n, m } }, now);
+  cmd('a', 2, 'pret', null, T + 1000);
+  assert.equal(s.fin, T + 60000, 'on attend le second cacheur');
+  cmd('c', 2, 'pret', null, T + 1000);
+  cmd('b', 2, 'pret', null, T + 2000);
+  assert.equal(s.fin, T + 12000);
+  J.avancer(s, T + 12000);
+  cmd('c', 3, 'trouve', 'a', T + 13000);
+  assert.equal(s.joueurs[0].trouve, true, 'a est muet depuis 12 s');
+  assert.equal(s.joueurs[0].par, 'c');
+  J.recevoir(s, { id: 'b', n: 3 }, T + 13000);
+  cmd('c', 4, 'trouve', 'b', T + 14000);
+  assert.equal(s.joueurs[1].trouve, false, 'b répond : il faut vraiment le trouver');
+  cmd('b', 5, 'arreter', null, T + 14000);
+  cmd('c', 5, 'arreter', null, T + 14000, 0);
+  assert.equal(s.phase, 'chasse', 'ni un téléphone caché, ni une vieille demande');
+  cmd('d', 5, 'arreter', null, T + 14000);
+  assert.equal(s.phase, 'salon');
+});

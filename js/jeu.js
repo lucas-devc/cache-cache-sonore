@@ -1,5 +1,5 @@
 // Règles du jeu, sans affichage ni réseau : tout est testable avec `node --test`.
-// L'écran (celui qui crée le salon) est le seul à modifier cet état.
+// L'appareil qui a créé le salon est le seul à modifier cet état ; les autres lui envoient leurs demandes.
 
 export const ANIMAUX = [
   'chat', 'chien', 'vache', 'cochon', 'mouton', 'cheval', 'ane', 'coq',
@@ -11,6 +11,7 @@ export const MAX_JOUEURS = 12;
 export const HORS_LIGNE = 9000;   // ms sans nouvelles avant d'afficher « hors ligne »
 const OUBLI = 90000;              // ms avant de retirer un absent du salon
 const DECOMPTE = 5000;            // ms de compte à rebours avant la recherche
+const DERNIERES = 10000;          // ms laissées pour poser son téléphone une fois les cacheurs prêts
 
 export const CHOIX = {
   duree: [60, 120, 180, 300, 600],
@@ -19,10 +20,11 @@ export const CHOIX = {
   telephones: ['tous', 'cacheurs'],
 };
 
-export function nouveauSalon(code, hid) {
+// hote : identifiant du joueur qui a créé le salon, ou null si c'est un écran commun qui ne joue pas.
+export function nouveauSalon(code, hid, hote = null) {
   return {
-    code, hid, phase: 'salon', manche: 0, debut: 0, fin: 0, temps: 0,
-    cfg: { cacheurs: 1, telephones: 'tous', duree: 180, cachette: 60, intervalle: 10 },
+    code, hid, hote, phase: 'salon', manche: 0, debut: 0, fin: 0, temps: 0,
+    cfg: { cacheurs: 1, telephones: hote ? 'cacheurs' : 'tous', duree: 180, cachette: 60, intervalle: 10 },
     joueurs: [], exclus: [],
   };
 }
@@ -52,7 +54,8 @@ export function reglerCacheurs(s, n) {
 }
 
 export function regler(s, cle, valeur) {
-  if (!CHOIX[cle]?.includes(valeur)) return;
+  // Sans écran commun, les chercheurs gardent leur téléphone : c'est là que s'affiche la partie.
+  if (!CHOIX[cle]?.includes(valeur) || (cle === 'telephones' && s.hote)) return;
   s.cfg[cle] = valeur;
   ajusterRoles(s);
 }
@@ -99,7 +102,7 @@ function ajouter(s, id, nom, tel, now, voulu) {
   const animal = !tel ? null : dispo.includes(voulu) ? voulu : dispo[Math.floor(Math.random() * dispo.length)];
   const j = {
     id, nom: nomLibre(s, nom), tel, animal, role: 's', cache: false, trouve: false, trouveA: 0, par: null,
-    vu: now, n: 0, vis: true, son: true, score: 0, nbCache: 0,
+    vu: now, n: 0, vis: true, son: true, score: 0, nbCache: 0, pret: false, k: 0,
   };
   s.joueurs.push(j);
   if (s.phase === 'salon') ajusterRoles(s);
@@ -131,7 +134,7 @@ export function recevoir(s, m, now) {
     // Même prénom qu'un absent : c'est lui qui revient après avoir fermé la page.
     const nom = String(m.nom ?? '').trim().toLowerCase();
     j = s.joueurs.find((x) => x.tel && !enLigne(x, now) && x.nom.toLowerCase() === nom);
-    if (j) { j.id = m.id; j.n = 0; } else j = ajouter(s, m.id, m.nom, true, now, m.animal);
+    if (j) { j.id = m.id; j.n = 0; j.k = 0; } else j = ajouter(s, m.id, m.nom, true, now, m.animal);
     if (!j) return false;
   }
   if (m.n <= j.n) return false;
@@ -148,7 +151,29 @@ export function recevoir(s, m, now) {
     if (s.joueurs.some((x) => x.id === t.par && x.role === 's')) j.par = t.par;
     verifierFin(s, now);
   }
+  // Demande d'un joueur, répétée quelques secondes : son numéro évite de l'exécuter deux fois.
+  const c = m.cmd;
+  if (c && c.m === s.manche && Number.isFinite(c.k) && c.k > j.k) {
+    j.k = c.k;
+    commander(s, j, c, now);
+  }
   return true;
+}
+
+function commander(s, j, c, now) {
+  if (c.t === 'pret' && s.phase === 'cache' && j.cache) {
+    j.pret = true;
+    if (s.joueurs.every((x) => x.pret || x.role !== 'c' || !x.cache)) s.fin = Math.min(s.fin, now + DERNIERES);
+  }
+  if (s.phase !== 'chasse' || j.cache) return;
+  if (c.t === 'arreter') retourSalon(s);
+  if (c.t === 'trouve') {
+    // Seulement pour un téléphone qui ne peut plus le dire lui-même.
+    const x = s.joueurs.find((y) => y.id === c.id);
+    if (!x?.cache || x.trouve || (enLigne(x, now) && x.vis && x.son)) return;
+    if (j.role === 's') x.par = j.id;
+    marquerTrouve(s, x.id, now);
+  }
 }
 
 export function marquerTrouve(s, id, now) {
@@ -184,7 +209,7 @@ export function lancer(s, now) {
   s.manche++;
   for (const j of s.joueurs) {
     j.cache = j.tel && enLigne(j, now) && (s.cfg.telephones === 'tous' || j.role === 'c');
-    j.trouve = false;
+    j.trouve = j.pret = false;
     j.trouveA = 0;
     j.par = null;
   }
@@ -261,14 +286,14 @@ export function retourSalon(s) {
 export function vue(s, now) {
   const caches = s.joueurs.filter((j) => j.cache), val = valeurs(s);
   return {
-    hid: s.hid, phase: s.phase, manche: s.manche, cfg: { ...s.cfg }, temps: s.temps,
+    hid: s.hid, hote: s.hote, phase: s.phase, manche: s.manche, cfg: { ...s.cfg }, temps: s.temps,
     reste: s.phase === 'cache' || s.phase === 'chasse' ? Math.max(0, s.fin - now) : 0,
     plein: s.joueurs.length >= MAX_JOUEURS || s.joueurs.filter((j) => j.tel).length >= MAX_TEL,
     exclus: s.exclus.slice(-10), nbCaches: caches.length,
     joueurs: s.joueurs.map((j) => {
       const gain = pointsManche(s, j, val), x = val.get(j.id);
       return {
-      id: j.id, nom: j.nom, tel: j.tel, animal: j.animal, role: j.role, cache: j.cache,
+      id: j.id, nom: j.nom, tel: j.tel, animal: j.animal, role: j.role, cache: j.cache, pret: j.pret,
       trouve: j.trouve, par: j.par, rang: caches.indexOf(j), score: j.score + gain, gain,
       place: x?.place ?? null, valeur: x ? x.base + x.tenu : null,
       ok: enLigne(j, now), vis: j.vis, son: j.son,

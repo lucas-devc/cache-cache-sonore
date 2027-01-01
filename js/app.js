@@ -1,5 +1,6 @@
 import { h, afficher, animal } from './ui.js';
-import { lancerEcran, salonSauvegarde } from './ecran.js';
+import { salonSauvegarde } from './hote.js';
+import { lancerEcran } from './ecran.js';
 import { lancerTel } from './tel.js';
 
 const propre = (t) => String(t).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -12,29 +13,50 @@ function accueil(message) {
   let prenom = '';
   try { prenom = localStorage.getItem('ccs.nom') ?? ''; } catch { /* stockage bloqué */ }
 
+  const erreur = h('p', { class: 'erreur', role: 'alert' }, message ?? '');
+  const erreurCreer = h('p', { class: 'erreur', role: 'alert' });
+  const lirePrenom = (form, zone) => {
+    const nom = form.nom.value.trim();
+    if (!nom) { zone.textContent = 'Écris ton prénom.'; form.nom.focus(); return null; }
+    try { localStorage.setItem('ccs.nom', nom); } catch { /* stockage bloqué */ }
+    return nom;
+  };
   const rejoindre = (e) => {
     e.preventDefault();
-    const c = propre(e.target.code.value), nom = e.target.nom.value.trim();
+    const c = propre(e.target.code.value);
     if (c.length !== 4) { erreur.textContent = 'Le code fait 4 lettres.'; e.target.code.focus(); return; }
-    if (!nom) { erreur.textContent = 'Écris ton prénom.'; e.target.nom.focus(); return; }
-    try { localStorage.setItem('ccs.nom', nom); } catch { /* stockage bloqué */ }
+    const nom = lirePrenom(e.target, erreur);
+    if (!nom) return;
     occupe = true;
-    lancerTel(c, nom, retour);
+    lancerTel({ code: c, nom, quitter: retour });
   };
-  const ouvrir = (s) => () => { occupe = true; lancerEcran(retour, s); };
-  const erreur = h('p', { class: 'erreur', role: 'alert' }, message ?? '');
+  const ouvrir = (e) => {
+    e.preventDefault();
+    const nom = lirePrenom(e.target, erreurCreer);
+    if (!nom) return;
+    occupe = true;
+    lancerTel({ nom, quitter: retour });
+  };
+  const reprendre = () => {
+    occupe = true;
+    if (!reprise.hote) return lancerEcran(retour, reprise);
+    lancerTel({ nom: reprise.joueurs.find((j) => j.id === reprise.hote)?.nom ?? (prenom || 'Hôte'), quitter: retour, reprise });
+  };
+  const champPrenom = () => h('label', null, 'Prénom', h('input', { name: 'nom', value: prenom, maxlength: 12, autocomplete: 'given-name' }));
 
   const entrer = h('form', { class: 'tuile', onsubmit: rejoindre },
     h('h2', null, 'Rejoindre un salon'),
     h('label', null, 'Code', h('input', { name: 'code', class: 'champ-code', value: code, maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'ABCD' })),
-    h('label', null, 'Prénom', h('input', { name: 'nom', value: prenom, maxlength: 12, autocomplete: 'given-name' })),
-    erreur,
+    champPrenom(), erreur,
     h('button', { class: 'principal', type: 'submit' }, 'Rejoindre'));
-  const creer = h('section', { class: 'tuile' },
+  const creer = h('form', { class: 'tuile', onsubmit: ouvrir },
     h('h2', null, 'Créer un salon'),
-    h('p', null, 'Cet appareil devient l’écran de la partie. Il reste visible : ordinateur, tablette ou télé de préférence.'),
-    reprise && h('button', { class: 'principal', type: 'button', onclick: ouvrir(reprise) }, `Reprendre le salon ${reprise.code}`),
-    h('button', { class: reprise ? 'discret' : 'principal', type: 'button', onclick: ouvrir() }, reprise ? 'Créer un nouveau salon' : 'Créer'));
+    reprise && h('button', { class: 'principal', type: 'button', onclick: reprendre }, `Reprendre le salon ${reprise.code}`),
+    h('p', null, 'Tu joues avec ce téléphone, comme les autres, et tu règles la partie.'),
+    champPrenom(), erreurCreer,
+    h('button', { class: reprise ? '' : 'principal', type: 'submit' }, reprise ? 'Créer un nouveau salon' : 'Créer'));
+  const ecran = h('p', { class: 'option-ecran' }, 'Tu as une télé ou un ordinateur ? ',
+    h('button', { class: 'discret', type: 'button', onclick: () => { occupe = true; lancerEcran(retour); } }, 'En faire un écran commun'));
 
   afficher('accueil' + (code ? ' invite' : ''),
     h('header', { class: 'titre' },
@@ -42,7 +64,8 @@ function accueil(message) {
       h('p', null, 'Cachez vos téléphones. Retrouvez-les à l’oreille.')),
     h('div', { class: 'scene', 'aria-hidden': 'true' },
       h('div', { class: 'tetes' }, ['hibou', 'chat', 'cochon', 'grenouille'].map((a) => animal(a))), h('div', { class: 'canape' }, h('i'), h('i'), h('i'))),
-    h('div', { class: 'portes' }, code ? [entrer, creer] : [creer, entrer]));
+    h('div', { class: 'portes' }, code ? [entrer, creer] : [creer, entrer]),
+    ecran);
 }
 
 function retour(message) {

@@ -1,40 +1,53 @@
 // Le téléphone d'un joueur : c'est lui qu'on cache. Une fois la manche lancée il se débrouille seul,
 // donc une coupure de réseau au fond d'un placard ne l'empêche pas de crier.
-import { numeroCri, ANIMAUX } from './jeu.js';
-import { Lien, alea } from './net.js';
+// L'hôte est un joueur comme les autres : son téléphone gère en plus le salon, même une fois caché.
+import * as J from './jeu.js';
+import { creerHote } from './hote.js';
+import { Lien, alea, numero } from './net.js';
 import { activerSon, jouer, sonActif } from './sons.js';
-import { h, afficher, animal, chrono, liste, LE, nomAnimal, ordinal, points, resterAllume, veilleGeree, boutonMaintenu } from './ui.js';
+import { h, afficher, animal, LE, nomAnimal, ordinal, points, resterAllume, veilleGeree, boutonMaintenu } from './ui.js';
+import { nomsDe, tuileCode, tuileJoueurs, tuileReglages, barreLancer, tableauChasse, animer, resumeFin, resultats } from './vues.js';
 
-export function lancerTel(code, nom, quitter) {
-  let id = sessionStorage.getItem('ccs.id');
-  if (!id) sessionStorage.setItem('ccs.id', (id = alea()));
-  sessionStorage.setItem('ccs.tel', code);
+const { numeroCri, ANIMAUX } = J;
+
+// Sans code, on crée le salon (ou on reprend `reprise`) et on y joue.
+export function lancerTel({ code, nom, quitter, reprise }) {
+  let id = reprise?.hote ?? sessionStorage.getItem('ccs.id') ?? alea();
+  sessionStorage.setItem('ccs.id', id);
+  const hote = code ? null : creerHote({ idJoueur: id, reprise });
+  if (code) sessionStorage.setItem('ccs.tel', code);
 
   const debutConnexion = Date.now();
   let etat = null, recuLe = 0, dernierN = 0, hid = null, relie = false, clef = '', fini = false;
   let trouve = null;           // { m: manche, a: ms écoulées, par: id du chercheur } une fois retrouvé
   let voulu = null;            // { a: animal demandé, jusque } en attendant la réponse de l'écran
   let choixOuvert = false;
+  let cmd = null;              // demande à l'hôte, répétée 6 s au cas où un message se perde
+  const memoire = {};
   let calme = 0;               // manche dont le cri final a été arrêté
   let manche = 0, dernierCri = -1, phaseVue = '', dernierEnvoi = 0, reveil = 0, presente = false;
 
-  const lien = new Lien(code, 'tel', (m) => {
+  function recevoir(m) {
+    etat = m;
+    recuLe = Date.now();
+    boucle();
+  }
+  const lien = hote ? { envoyer: hote.recevoir, reveiller: hote.reveiller, fermer() {} } : new Lien(code, 'tel', (m) => {
     if (typeof m.n !== 'number' || m.n <= dernierN || (hid && m.hid !== hid)) return;
     dernierN = m.n;
     hid = m.hid;
     if (m.ferme) return partir('Le salon a été fermé.');
     if (!Array.isArray(m.joueurs)) return;
     if (m.exclus?.includes(id)) { sessionStorage.removeItem('ccs.id'); return partir('Tu as été retiré du salon.'); }
-    etat = m;
-    recuLe = Date.now();
-    boucle();
+    recevoir(m);
   }, (ok) => { relie = ok; if (ok) envoyer(); });
 
   const moi = () => etat?.joueurs.find((j) => j.id === id);
   const envoyer = () => {
     dernierEnvoi = Date.now();
-    lien.envoyer({ id, nom, vis: document.visibilityState === 'visible', son: sonActif(), trouve, animal: voulu?.a });
+    lien.envoyer({ id, nom, vis: document.visibilityState === 'visible', son: sonActif(), trouve, animal: voulu?.a, cmd: cmd && Date.now() < cmd.jusque ? cmd : undefined });
   };
+  const commander = (type, cible) => { cmd = { t: type, id: cible, m: manche, k: numero(), jusque: Date.now() + 6000 }; envoyer(); };
   const demander = (a) => { voulu = { a, jusque: Date.now() + 6000 }; };
   try { const a = localStorage.getItem('ccs.animal'); if (ANIMAUX.includes(a)) demander(a); } catch { /* stockage bloqué */ }
 
@@ -64,6 +77,7 @@ export function lancerTel(code, nom, quitter) {
 
     if (s.phase !== phaseVue) {
       if (!j.cache && s.phase === 'chasse' && phaseVue === 'cache') jouer('depart');
+      if (!j.cache && s.phase === 'fin' && phaseVue === 'chasse') jouer(etat.joueurs.some((x) => x.cache && !x.trouve) ? 'perdu' : 'gagne');
       if (s.phase === 'fin') dernierCri = -1;
       phaseVue = s.phase;
       reveil = 0;
@@ -102,40 +116,48 @@ export function lancerTel(code, nom, quitter) {
 
   function dessiner(j, s, estTrouve) {
     const reveille = Date.now() < reveil;
-    const c = JSON.stringify([s.phase, etat.joueurs, etat.cfg, manche, trouve, estTrouve, reveille, calme, sonActif(), voulu?.a, choixOuvert]);
-    if (c !== clef) { clef = c; page(j, s, estTrouve, reveille); }
-    const t = document.getElementById('chrono');
-    if (t) t.textContent = chrono(s.reste);
+    const muet = !hote && Date.now() - recuLe > 9000;
+    const c = JSON.stringify([s.phase, etat.joueurs, etat.cfg, manche, trouve, estTrouve, reveille, calme, sonActif(), voulu?.a, choixOuvert, muet, s.reste > 10000, hote?.relie, hote?.s.code]);
+    if (c !== clef) { clef = c; page(j, s, estTrouve, reveille, muet); }
+    // Un téléphone caché ne fait que son cri : le tic-tac trahirait la cachette.
+    animer(etat, s, memoire, () => { if (!j.cache) jouer('tic', 0.5); });
   }
 
-  function page(j, s, estTrouve, reveille) {
-    const nomsDe = (role) => liste(etat.joueurs.filter((x) => x.role === role).map((x) => x.nom));
+  function page(j, s, estTrouve, reveille, muet) {
     const cacheur = j.role === 'c';
 
     if (s.phase === 'salon' && choixOuvert) return choixAnimal(j);
     if (s.phase === 'salon') {
-      return afficher('salon centre',
-        h('p', { class: 'note' }, `Salon ${code}`),
-        animal(j.animal, 'grand'),
-        h('h1', null, j.nom),
-        h('p', { class: 'camp ' + j.role }, cacheur ? 'Tu vas cacher' : 'Tu vas chercher'),
-        h('div', { class: 'duo' },
-          h('button', { class: 'principal', type: 'button', 'data-cle': 'choix', onclick: () => { choixOuvert = true; boucle(); scrollTo(0, 0); } }, 'Changer d’animal'),
-          h('button', { type: 'button', 'data-cle': 'test', onclick: () => { activerSon(true); jouer(j.animal); envoyer(); } }, 'Écouter mon cri')),
-        h('ul', { class: 'verifs' },
-          h('li', null, 'Monte le volume à fond.'),
-          h('li', null, 'Coupe le Bluetooth si une enceinte ou un casque est relié.'),
-          h('li', null, veilleGeree ? 'Laisse cette page ouverte, sans verrouiller le téléphone.' : 'Règle la mise en veille de l’écran sur « Jamais » : ce navigateur ne peut pas l’empêcher.')),
-        h('button', { class: 'discret', type: 'button', onclick: () => partir() }, 'Quitter le salon'));
+      return afficher('salon',
+        h('header', { class: 'barre' },
+          h('h1', null, hote ? 'Ton salon' : `Salon ${code}`),
+          hote && !hote.relie && h('p', { class: 'alerte', role: 'status' }, 'Connexion au relais…'),
+          muet && h('p', { class: 'alerte', role: 'status' }, 'L’hôte ne répond plus…'),
+          h('button', { class: 'discret', type: 'button', 'data-cle': 'quitter', onclick: () => (hote ? fermer() : partir()) }, hote ? 'Fermer le salon' : 'Quitter le salon')),
+        h('section', { class: 'tuile moi' },
+          animal(j.animal),
+          h('div', { class: 'moi-texte' }, h('h2', null, j.nom), h('p', { class: 'camp ' + j.role }, cacheur ? 'Tu vas cacher' : 'Tu vas chercher')),
+          h('div', { class: 'duo' },
+            h('button', { type: 'button', 'data-cle': 'choix', onclick: () => { choixOuvert = true; boucle(); scrollTo(0, 0); } }, 'Changer d’animal'),
+            h('button', { type: 'button', 'data-cle': 'test', onclick: () => { activerSon(true); jouer(j.animal); envoyer(); } }, 'Écouter mon cri')),
+          h('p', { class: 'note' }, 'Volume à fond, Bluetooth coupé. ', veilleGeree ? 'Garde cette page ouverte, sans verrouiller le téléphone.' : 'Règle la mise en veille de l’écran sur « Jamais » : ce navigateur ne peut pas l’empêcher.')),
+        h('div', { class: 'salon-grille' + (hote ? '' : ' invite') }, hote && tuileCode(hote), tuileJoueurs(etat, hote, id), hote && tuileReglages(hote)),
+        hote ? barreLancer(etat, hote) : h('p', { class: 'attente' }, 'L’hôte lance la manche quand tout le monde est prêt.'));
     }
 
     if (s.phase === 'cache') {
-      const titre = cacheur ? (j.cache ? 'Cache-moi !' : 'Va cacher les téléphones !') : j.cache ? `Donne-moi à ${nomsDe('c')}` : 'Sors de la pièce';
+      const tous = etat.cfg.telephones === 'tous';
+      const titre = cacheur ? (j.cache ? 'Cache-moi !' : 'Va cacher les téléphones !') : j.cache ? `Donne-moi à ${nomsDe(etat, 'c')}` : 'Sors de la pièce';
       const aide = cacheur
-        ? (etat.cfg.telephones === 'tous' && etat.nbCaches > 1 ? 'Cache aussi les autres téléphones. Ne verrouille aucun écran.' : 'Ne verrouille pas l’écran : il s’éteindra tout seul.')
-        : j.cache ? 'Puis sors de la pièce et attends le signal.' : 'Attends le signal pour revenir.';
+        ? (tous && etat.nbCaches > 1 ? 'Cache aussi les autres téléphones. Ne verrouille aucun écran.' : 'Ne verrouille pas l’écran : il deviendra noir tout seul.')
+        : j.cache ? 'Puis sors de la pièce et attends le signal.' : `${nomsDe(etat, 'c')} ${etat.joueurs.filter((x) => x.role === 'c').length > 1 ? 'cachent leur téléphone' : 'cache son téléphone'}. Ton téléphone sonnera pour le départ.`;
+      const pret = j.pret || (cmd?.t === 'pret' && cmd.m === manche);
       return afficher('salon centre', animal(j.animal, 'grand'), h('h1', null, titre),
-        h('p', { class: 'chrono', id: 'chrono', role: 'timer' }), h('p', { class: 'consigne' }, aide));
+        h('p', { class: 'chrono', id: 'chrono', role: 'timer' }), h('p', { class: 'consigne' }, aide),
+        cacheur && j.cache && !tous && (s.reste > 10000 || pret) && h('button', { class: 'principal', type: 'button', 'data-cle': 'pret', disabled: pret, onclick: () => { commander('pret'); boucle(); } },
+          pret ? 'Pose-moi vite !' : 'Prêt, plus que 10 s'),
+        cacheur && j.cache && h('p', { class: 'note' }, 'Jamais dans un four, une machine à laver ou près de l’eau.'),
+        hote && h('button', { class: 'discret', type: 'button', onclick: hote.agir(() => J.retourSalon(hote.s)) }, 'Annuler la manche'));
     }
 
     const par = trouve?.par ?? j.par;
@@ -159,11 +181,11 @@ export function lancerTel(code, nom, quitter) {
     }
 
     if (s.phase === 'chasse') {
-      const caches = etat.joueurs.filter((x) => x.cache);
-      return afficher('nuit centre', h('h1', null, cacheur ? 'Chut, ne dis rien' : 'Cherche !'),
-        h('p', { class: 'chrono', id: 'chrono', role: 'timer' }),
-        h('ul', { class: 'rangee' }, caches.map((x) => h('li', { class: 'carte ' + (x.trouve ? 'trouve' : 'cherche') }, animal(x.animal), h('b', null, x.nom)))),
-        h('p', { class: 'consigne' }, 'Tends l’oreille : chaque animal crie à son tour.'));
+      return afficher('nuit centre', tableauChasse(etat, {
+        signaler: (cible) => commander('trouve', cible),
+        arreter: () => commander('arreter'),
+        alerte: muet && 'Le téléphone de l’hôte ne répond plus. La partie continue, le tableau se mettra à jour à son retour.',
+      }));
     }
 
     // Fin de manche
@@ -175,11 +197,13 @@ export function lancerTel(code, nom, quitter) {
     }
     const rates = etat.joueurs.filter((x) => x.cache && !x.trouve).length;
     const rang = 1 + etat.joueurs.filter((x) => x.score > j.score).length;
-    return afficher('salon centre', animal(j.animal, 'grand'),
+    return afficher('salon centre',
       h('h1', null, (rates > 0) === cacheur ? 'Gagné !' : 'Perdu !'),
       h('p', { class: 'gain' }, `+${points(j.gain)}`),
-      trouveur && h('p', { class: 'consigne' }, `Téléphone trouvé par ${trouveur.nom}, en ${ordinal(j.place ?? 1)}.`),
-      h('p', { class: 'consigne' }, `${ordinal(rang)} avec ${points(j.score)} au total. La suite se passe sur l’écran du salon.`));
+      h('p', { class: 'consigne' }, `Tu es ${ordinal(rang)}. ${resumeFin(etat)}`),
+      resultats(etat, id),
+      hote ? h('button', { class: 'principal', type: 'button', 'data-cle': 'go', onclick: hote.agir(() => J.retourSalon(hote.s)) }, 'Manche suivante')
+        : h('p', { class: 'note' }, 'L’hôte lance la manche suivante.'));
   }
 
   function choixAnimal(j) {
@@ -202,12 +226,18 @@ export function lancerTel(code, nom, quitter) {
       h('div', { class: 'lancer' }, h('button', { class: 'principal', type: 'button', 'data-cle': 'ok', onclick: () => { choixOuvert = false; boucle(); scrollTo(0, 0); } }, `Garder ${LE[mien]}`)));
   }
 
+  function fermer() {
+    if (etat.joueurs.length > 1 && !confirm('Fermer le salon pour tout le monde ?')) return;
+    hote.fermer();
+    partir();
+  }
+
   function partir(message) {
     if (fini) return;
     fini = true;
     clearInterval(minuterie);
     document.removeEventListener('visibilitychange', retour);
-    lien.envoyer({ id, adieu: true });
+    if (!hote) lien.envoyer({ id, adieu: true });
     setTimeout(() => lien.fermer(), 400);
     sessionStorage.removeItem('ccs.tel');
     quitter(message);
@@ -221,5 +251,6 @@ export function lancerTel(code, nom, quitter) {
 
   activerSon(true);
   resterAllume();
+  hote?.abonner(recevoir);
   boucle();
 }

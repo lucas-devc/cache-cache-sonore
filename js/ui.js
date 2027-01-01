@@ -14,12 +14,15 @@ export function h(tag, attrs, ...enfants) {
 // Remplace le contenu de la page en gardant le focus clavier sur le même contrôle.
 export function afficher(classe, ...enfants) {
   const app = document.getElementById('app');
-  const cle = document.activeElement?.dataset?.cle;
+  const actif = document.activeElement, cle = actif?.dataset?.cle;
+  const saisie = actif?.matches?.('input:not([type=radio])') ? [actif.value, actif.selectionStart] : null;
   document.body.className = classe;
   const nuit = classe.includes('noir') ? '#000000' : classe.includes('nuit') ? '#10243c' : '#5cc8f2';
   document.querySelector('meta[name=theme-color]').content = nuit;
   app.replaceChildren(...enfants.flat(3).filter(Boolean));
-  if (cle) app.querySelector(`[data-cle="${CSS.escape(cle)}"]`)?.focus();
+  const suivant = cle && app.querySelector(`[data-cle="${CSS.escape(cle)}"]`);
+  if (suivant && saisie) { suivant.value = saisie[0]; suivant.focus({ preventScroll: true }); suivant.setSelectionRange(saisie[1], saisie[1]); }
+  else if (suivant) suivant.focus({ preventScroll: true });
 }
 
 export const chrono = (ms) => {
